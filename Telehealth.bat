@@ -1,0 +1,49 @@
+@echo off
+rem Starts the telehealth server. Keep this window open while you see clients.
+setlocal
+title Telehealth server
+cd /d "%~dp0"
+
+echo Telehealth server
+echo -----------------
+
+where node >nul 2>nul
+if errorlevel 1 goto :nonode
+
+if exist node_modules\ws goto :installed
+echo Installing, one time only. This can take a minute...
+call npm install --omit=dev
+if errorlevel 1 goto :failed
+:installed
+
+if exist data\config.json goto :configured
+call npm run setup
+if errorlevel 1 goto :failed
+:configured
+
+echo.
+echo Starting. Your provider page will open in your browser in a few seconds:
+echo     http://localhost:3000/provider
+echo.
+echo Keep this window open while you see clients. Close it to stop the server.
+echo.
+start "" /min cmd /c "ping -n 4 127.0.0.1 >nul & explorer http://localhost:3000/provider"
+node server\server.js
+
+echo.
+echo The server has stopped. If there is an error above, that is the reason.
+pause
+exit /b
+
+:nonode
+echo.
+echo Node.js is not installed, or this window was opened before it was installed.
+echo Install the LTS version from https://nodejs.org and run this file again.
+pause
+exit /b 1
+
+:failed
+echo.
+echo Setup did not finish. The message above says why.
+pause
+exit /b 1

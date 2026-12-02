@@ -42,9 +42,9 @@ You need a domain name (about $12/year) and access to your router's settings.
 
 1. Install **Node.js LTS** from <https://nodejs.org>.
 2. Download **Caddy** for Windows from <https://caddyserver.com/download> and put `caddy.exe` in this folder.
-3. Double-click **`start.bat`**. The first time, it installs one dependency and asks you to choose your provider password (at least 12 characters) and the name clients will see for you.
+3. Double-click **`Telehealth.bat`**. A black window opens and stays open; that window is the server. The first time, it installs one dependency and asks you to choose your provider password (at least 12 characters) and the name clients will see for you.
 
-To change the password later, open a terminal in this folder and run `npm run setup`, then restart `start.bat`.
+To change the password later, open a terminal in this folder and run `npm run setup`, then restart `Telehealth.bat`.
 
 ### 2. Point your domain at your computer
 
@@ -64,7 +64,7 @@ To change the password later, open a terminal in this folder and run `npm run se
 - Your page: `https://visits.yourdomain.com/provider`
 - Your clients' link: `https://visits.yourdomain.com/`
 
-Both `start.bat` and `caddy run` must be running, and the computer must be awake (set Windows to never sleep while plugged in), whenever you see clients.
+Both `Telehealth.bat` and `caddy run` must be running, and the computer must be awake (set Windows to never sleep while plugged in), whenever you see clients.
 
 ## A typical visit
 
@@ -85,7 +85,7 @@ If you refresh the page or briefly lose your connection, clients stay in the ses
   Relayed media stays encrypted end to end; the relay cannot see or hear it.
 - **Group size.** Each person sends their video to every other person, so groups above about 6 need good upload speeds all round.
 - **Phones.** Clients can join from a phone browser. Screen sharing is not available on most phone browsers, so the button is hidden there.
-- **Testing on the host computer itself.** `http://localhost:3000/` works without Caddy for a quick check.
+- **Testing on the host computer itself.** `Telehealth.bat` opens `http://localhost:3000/provider` in your browser for you; `http://localhost:3000/` is the client page. Both work without Caddy for a quick check.
 
 ## Settings
 
