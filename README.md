@@ -106,7 +106,22 @@ Good to know:
 - **Someone signs in as provider, or fails to, while you are signed in:** a red alert at the top of the left panel, plus a pop-up.
 - **Sign-in activity** in the left panel shows when and from where the previous sign-in happened, and how many failed attempts came before your current one.
 
-These all need the provider page to be open. The app does not send email or text messages.
+The three above need the provider page to be open. For alerts when you are away from the computer, use phone notifications.
+
+### Phone notifications
+
+Sends a message to your phone when someone enters the waiting room, when someone signs in as provider, and on failed sign-in attempts (at most one every 10 minutes). It works whether or not the provider page is open.
+
+1. Install the free **ntfy** app on your phone (App Store or Google Play).
+2. On the server computer, sign in at `http://localhost:3000/provider` and under **Phone notifications** click **Turn on**.
+3. In the ntfy app, subscribe to the topic name shown on screen.
+4. Click **Send test message** and check that it arrives.
+
+What to know before turning it on:
+
+- Messages travel through ntfy.sh, an outside service. They never contain a client's name or anything about a visit, only text such as "Someone is in your waiting room."
+- The topic name works like a password: anyone who has it can read those messages. It is only shown on the server computer.
+- It can only be turned on or off from the server computer.
 
 ## A typical visit
 

@@ -276,3 +276,6 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 .alerts button { min-height: 40px; border-color: rgba(255, 255, 255, 0.5); color: #fff; }
 .side .fine.warn { color: #ffb4ab; font-weight: 600; }
 #desktopAlerts { margin-top: 4px; }
+
+#phone .card button { margin: 0 8px 8px 0; }
+#phone code { font-size: 1.05rem; font-weight: 600; }

@@ -189,10 +189,16 @@ function recordFailedSignin(ip) {
   activity.failedSinceLast += 1;
   saveActivity();
   alertProvider(`Failed provider sign-in attempt from ${describeAddress(ip)}.`);
+  // At most one phone message per 10 minutes, so an attacker cannot flood it.
+  if (Date.now() - lastFailedPush > 10 * 60 * 1000) {
+    lastFailedPush = Date.now();
+    phoneNotify('Telehealth security', `Failed provider sign-in attempt from ${describeAddress(ip)}.`, 'high');
+  }
 }
 
 function recordSignin(ip) {
   alertProvider(`Someone just signed in as provider from ${describeAddress(ip)}. If that was not you, change your password now.`);
+  phoneNotify('Telehealth security', `Provider sign-in from ${describeAddress(ip)}. If that was not you, change your password.`, 'default');
   activity.previous = activity.last;
   activity.failedBeforeLast = activity.failedSinceLast;
   activity.failedSinceLast = 0;
@@ -212,6 +218,65 @@ let lastCodeStep = 0;
 // to switch it off or enrol an attacker's phone.
 function isHostComputer(req) {
   return isLoopback(req.socket.remoteAddress || '') && !req.headers['x-forwarded-for'];
+}
+
+// ---------------------------------------------------- phone notifications
+// Sends short messages to the provider's phone through an ntfy server (the
+// free ntfy app on iPhone and Android). Messages never contain client names
+// or anything about a visit. The "topic" is a long random name that works
+// like a private channel: only a phone subscribed to it receives messages.
+let lastFailedPush = 0;
+
+async function phoneSend(title, text, priority) {
+  const phone = config.phone;
+  if (!phone) return false;
+  const response = await fetch(`${phone.server}/${phone.topic}`, {
+    method: 'POST',
+    body: text,
+    headers: { Title: title, Priority: priority || 'default' },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error(`the notification service answered ${response.status}`);
+  return true;
+}
+
+function phoneNotify(title, text, priority) {
+  phoneSend(title, text, priority).catch((err) => console.error(`Phone notification not sent: ${err.message}`));
+}
+
+async function handlePhone(req, res, action) {
+  const found = sessionFor(req);
+  if (!found) return sendJson(res, 401, { error: 'Please sign in again.' });
+  const local = isHostComputer(req);
+  const status = () => ({ enabled: !!config.phone, local, topic: local && config.phone ? config.phone.topic : undefined, server: local && config.phone ? config.phone.server : undefined });
+  if (action === 'status') return sendJson(res, 200, status());
+
+  if (!sameOrigin(req)) return sendJson(res, 403, { error: 'Request refused.' });
+  if (!local) return sendJson(res, 403, { error: 'Phone notifications can only be changed on the server computer.' });
+
+  if (action === 'enable') {
+    if (!config.phone) {
+      config.phone = { server: process.env.TELEHEALTH_NTFY_SERVER || 'https://ntfy.sh', topic: 'telehealth-' + totp.base32Encode(crypto.randomBytes(13)).toLowerCase() };
+      configStore.save(config);
+      audit('phone_notifications_on');
+    }
+    return sendJson(res, 200, status());
+  }
+  if (action === 'test') {
+    try {
+      await phoneSend('Telehealth', 'Test message. Phone notifications are working.', 'default');
+      return sendJson(res, 200, { ok: true });
+    } catch (err) {
+      return sendJson(res, 502, { error: `Could not send: ${err.message}. Check this computer's internet connection.` });
+    }
+  }
+  if (action === 'disable') {
+    delete config.phone;
+    configStore.save(config);
+    audit('phone_notifications_off');
+    return sendJson(res, 200, status());
+  }
+  sendJson(res, 404, { error: 'Not found.' });
 }
 
 async function handleTwoFactor(req, res, action) {
@@ -333,12 +398,14 @@ function handleRequest(req, res) {
     }
     if (url.pathname === '/api/2fa') return handleTwoFactor(req, res, 'status');
     if (url.pathname === '/api/activity') return handleActivity(req, res);
+    if (url.pathname === '/api/phone') return handlePhone(req, res, 'status');
     if (url.pathname.startsWith('/assets/')) return sendFile(res, url.pathname);
     return send(res, 404, 'Not found', { 'Content-Type': 'text/plain; charset=utf-8' });
   }
   if (req.method === 'POST' && url.pathname === '/api/login') return handleLogin(req, res);
   if (req.method === 'POST' && url.pathname === '/api/logout') return handleLogout(req, res);
   if (req.method === 'POST' && url.pathname.startsWith('/api/2fa/')) return handleTwoFactor(req, res, url.pathname.slice(9));
+  if (req.method === 'POST' && url.pathname.startsWith('/api/phone/')) return handlePhone(req, res, url.pathname.slice(11));
   send(res, 405, 'Method not allowed', { 'Content-Type': 'text/plain; charset=utf-8' });
 }
 const server = http.createServer(handleRequest);
@@ -502,6 +569,7 @@ function handleMessage(ctx, message) {
     sendTo(ctx.ws, { t: 'waiting' });
     pushWaitingList();
     audit('entered_waiting_room', { person: ctx.id });
+    phoneNotify('Telehealth', 'Someone is in your waiting room.', 'high');
     return;
   }
 

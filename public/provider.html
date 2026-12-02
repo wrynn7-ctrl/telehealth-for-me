@@ -38,6 +38,9 @@
       <h2>Two-factor sign-in</h2>
       <p id="twoFactorStatus" class="fine">Checking…</p>
       <button id="twoFactorButton" type="button" hidden></button>
+      <h2>Phone notifications</h2>
+      <p id="phoneStatus" class="fine">Checking…</p>
+      <button id="phoneButton" type="button" hidden></button>
       <h2>Sign-in activity</h2>
       <p id="activity" class="fine"></p>
       <button id="signOut" type="button">Sign out</button>
@@ -68,6 +71,21 @@
     </div>
   </div>
 
+  <div id="phone" class="overlay" hidden>
+    <div class="card">
+      <h1>Phone notifications</h1>
+      <p>1. Install the free <strong>ntfy</strong> app on your phone (App Store or Google Play).</p>
+      <p>2. In the app, tap <strong>+</strong> (Subscribe to topic) and type this topic name exactly:</p>
+      <p><code id="phoneTopic"></code> <button id="phoneCopy" type="button">Copy</button></p>
+      <p class="fine">Leave the server setting in the app as it is. Treat the topic name like a password: anyone who has it can see your notifications.</p>
+      <p>3. Send a test and check that it arrives on your phone:</p>
+      <p id="phoneResult" class="fine" role="status"></p>
+      <button id="phoneTest" type="button" class="primary">Send test message</button>
+      <button id="phoneOff" type="button">Turn off</button>
+      <button id="phoneClose" type="button">Close</button>
+    </div>
+  </div>
+
   <div id="twoFactor" class="overlay" hidden>
     <form id="twoFactorForm" class="card">
       <h1 id="twoFactorTitle"></h1>
@@ -89,6 +107,7 @@
 
   <script src="/assets/call.js"></script>
   <script src="/assets/twofactor.js"></script>
+  <script src="/assets/phone.js"></script>
   <script src="/assets/provider.js"></script>
 </body>
 </html>
