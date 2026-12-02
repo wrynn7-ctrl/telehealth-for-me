@@ -24,6 +24,14 @@ function ask(question, hidden) {
 
 async function main() {
   const current = config.load();
+
+  // Lost the phone with the authenticator app? Run: npm run setup -- --disable-2fa
+  if (process.argv.includes('--disable-2fa')) {
+    delete current.totp;
+    config.save(current);
+    console.log('Two-factor sign-in is now off. Restart the server, sign in and set it up again.');
+    return;
+  }
   console.log('Telehealth setup\n');
 
   let password = process.env.TELEHEALTH_PASSWORD;

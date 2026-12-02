@@ -19,7 +19,7 @@ No software is HIPAA compliant on its own. Compliance depends on how you run it,
 | Encryption in transit | HTTPS for every page; audio/video encrypted browser-to-browser (WebRTC DTLS-SRTP) |
 | Access control | Password-protected provider page; clients can do nothing until you admit them |
 | Automatic logoff | Sign-in ends after 15 idle minutes, and after 12 hours regardless |
-| Sign-in protection | Password stored only as a salted scrypt hash; lockout after 5 wrong attempts in 15 minutes |
+| Sign-in protection | Password stored only as a salted scrypt hash; optional two-factor codes from an authenticator app; lockout after 5 wrong attempts in 15 minutes |
 | Audit log | `data/audit.log` records sign-ins, failed sign-ins, admissions, removals and session ends |
 | Minimum data | No client accounts, no recordings, no chat history. Client names live in memory only while they are connected and are never written to disk, including the audit log |
 | No third parties | No analytics, no outside scripts or fonts, and a built-in STUN server so no outside company is involved in connecting calls |
@@ -29,6 +29,7 @@ No software is HIPAA compliant on its own. Compliance depends on how you run it,
 - [ ] Turn on BitLocker (full-disk encryption) on the host computer and use a strong Windows password with screen lock.
 - [ ] Keep Windows, Node.js and Caddy up to date.
 - [ ] Use a long, unique provider password that you use nowhere else.
+- [ ] Turn on two-factor sign-in (see below).
 - [ ] Keep the computer physically secure, and review `data/audit.log` periodically.
 - [ ] Complete your own HIPAA risk analysis and document this system in it.
 - [ ] Get client consent for telehealth as your licensing board and state require.
@@ -83,6 +84,21 @@ To test on your network before your domain is ready, no Caddy needed:
 Sign in as the provider on the host computer as usual (`http://localhost:3000/provider`).
 
 This is for your own devices only. Clients should always use your real domain, which has a proper certificate and no warning. Use `Telehealth.bat` for real visits.
+
+## Two-factor sign-in
+
+With this on, signing in needs your password and a six-digit code from an authenticator app on your phone, so a stolen password alone is not enough.
+
+1. On the server computer, sign in at `http://localhost:3000/provider`.
+2. Under **Two-factor sign-in** in the left panel, click **Turn on**.
+3. Scan the QR code with Google Authenticator, Microsoft Authenticator or Authy, then type the code the app shows.
+
+Good to know:
+
+- It can only be turned on or off from the server computer itself, never through your public address.
+- Each code works once. If a code is refused, wait for the app to show the next one.
+- The codes depend on the clock. Keep Windows set to automatic time.
+- **Lost your phone?** On the server computer, open a terminal in this folder, run `npm run setup -- --disable-2fa`, restart `Telehealth.bat`, sign in with your password and set it up again.
 
 ## A typical visit
 

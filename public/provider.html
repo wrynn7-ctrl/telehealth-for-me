@@ -30,6 +30,9 @@
         <button id="copyLink" type="button">Copy</button>
       </div>
       <p id="notice" class="fine" role="status"></p>
+      <h2>Two-factor sign-in</h2>
+      <p id="twoFactorStatus" class="fine">Checking…</p>
+      <button id="twoFactorButton" type="button" hidden></button>
       <button id="signOut" type="button">Sign out</button>
     </section>
   </aside>
@@ -58,7 +61,27 @@
     </div>
   </div>
 
+  <div id="twoFactor" class="overlay" hidden>
+    <form id="twoFactorForm" class="card">
+      <h1 id="twoFactorTitle"></h1>
+      <div id="twoFactorSetup">
+        <p>1. Install an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or Authy).</p>
+        <p>2. In the app, add an account and scan this code:</p>
+        <img id="twoFactorImage" class="qr" alt="QR code to scan with your authenticator app">
+        <p class="fine">Cannot scan? Enter this key by hand: <code id="twoFactorKey"></code></p>
+        <p>3. Type the six-digit code the app now shows:</p>
+      </div>
+      <p id="twoFactorOff" hidden>To turn two-factor sign-in off, type the current six-digit code from your authenticator app.</p>
+      <label for="twoFactorCode">Six-digit code</label>
+      <input id="twoFactorCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
+      <p id="twoFactorError" class="error" role="alert" hidden></p>
+      <button type="submit" class="primary" id="twoFactorSubmit"></button>
+      <button type="button" id="twoFactorCancel">Cancel</button>
+    </form>
+  </div>
+
   <script src="/assets/call.js"></script>
+  <script src="/assets/twofactor.js"></script>
   <script src="/assets/provider.js"></script>
 </body>
 </html>

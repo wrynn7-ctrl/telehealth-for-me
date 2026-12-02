@@ -13,6 +13,10 @@
     <form id="loginForm">
       <label for="password">Password</label>
       <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+      <div id="codeRow" hidden>
+        <label for="code">Six-digit code from your authenticator app</label>
+        <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]*">
+      </div>
       <button type="submit" class="primary">Sign in</button>
     </form>
     <p id="loginError" class="error" role="alert" hidden></p>

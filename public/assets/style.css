@@ -262,3 +262,10 @@ form button { margin-top: 0.5rem; }
   cursor: pointer;
 }
 .controls select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* -------------------------------------------------- two-factor sign-in */
+.qr { display: block; width: 200px; height: 200px; margin: 0 auto 1rem; background: #fff; border-radius: 8px; }
+code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.overlay form.card { max-height: 100%; overflow-y: auto; }
+.side-foot h2 { margin-top: 16px; }
+.side-foot h2:first-child { margin-top: 0; }

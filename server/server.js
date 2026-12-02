@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const configStore = require('./config');
 const stun = require('./stun');
+const totp = require('./totp');
 
 const config = configStore.load();
 if (!config.password) {
@@ -161,6 +162,65 @@ function loginBlocked(ip) {
   return loginFails.filter((fail) => fail.ip === ip).length >= LOGIN_MAX_FAILS_PER_IP;
 }
 
+let lastCodeStep = 0;
+
+// Two-factor settings can only be changed from the host computer itself,
+// never through the public address, so a stolen password alone is not enough
+// to switch it off or enrol an attacker's phone.
+function isHostComputer(req) {
+  return isLoopback(req.socket.remoteAddress || '') && !req.headers['x-forwarded-for'];
+}
+
+async function handleTwoFactor(req, res, action) {
+  const found = sessionFor(req);
+  if (!found) return sendJson(res, 401, { error: 'Please sign in again.' });
+  found.session.lastSeen = Date.now();
+  const local = isHostComputer(req);
+  if (action === 'status') return sendJson(res, 200, { enabled: !!config.totp, local });
+
+  if (!sameOrigin(req)) return sendJson(res, 403, { error: 'Request refused.' });
+  if (!local) return sendJson(res, 403, { error: 'Two-factor settings can only be changed on the server computer, at http://localhost:' + config.port + '/provider' });
+
+  let body = {};
+  try {
+    body = JSON.parse((await readBody(req, 4096)) || '{}');
+  } catch {
+    return sendJson(res, 400, { error: 'Request refused.' });
+  }
+
+  if (action === 'start') {
+    if (config.totp) return sendJson(res, 409, { error: 'Two-factor sign-in is already on.' });
+    const secret = totp.newSecret();
+    found.session.pendingSecret = secret;
+    const qr = require('qrcode-generator')(0, 'M');
+    qr.addData(totp.uri(secret, config.providerName));
+    qr.make();
+    const svg = qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true });
+    return sendJson(res, 200, { secret, image: 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64') });
+  }
+  if (action === 'confirm') {
+    const secret = found.session.pendingSecret;
+    const step = secret ? totp.verify(secret, body.code) : null;
+    if (step === null) return sendJson(res, 400, { error: 'That code is not right. Check the app and try again.' });
+    delete found.session.pendingSecret;
+    config.totp = { secret };
+    lastCodeStep = step;
+    configStore.save(config);
+    audit('two_factor_on');
+    return sendJson(res, 200, { enabled: true });
+  }
+  if (action === 'disable') {
+    if (!config.totp) return sendJson(res, 200, { enabled: false });
+    const step = totp.verify(config.totp.secret, body.code);
+    if (step === null) return sendJson(res, 400, { error: 'That code is not right.' });
+    delete config.totp;
+    configStore.save(config);
+    audit('two_factor_off');
+    return sendJson(res, 200, { enabled: false });
+  }
+  sendJson(res, 404, { error: 'Not found.' });
+}
+
 async function handleLogin(req, res) {
   const ip = clientIp(req);
   if (!sameOrigin(req)) return sendJson(res, 403, { error: 'Request refused.' });
@@ -169,8 +229,9 @@ async function handleLogin(req, res) {
     return sendJson(res, 429, { error: 'Too many wrong passwords. Try again in 15 minutes.' });
   }
   let password = '';
+  let code = '';
   try {
-    password = JSON.parse(await readBody(req, 4096)).password;
+    ({ password, code } = JSON.parse(await readBody(req, 4096)));
   } catch {
     return sendJson(res, 400, { error: 'Request refused.' });
   }
@@ -178,6 +239,17 @@ async function handleLogin(req, res) {
     loginFails.push({ time: Date.now(), ip });
     audit('signin_failed', { ip });
     return sendJson(res, 401, { error: 'Wrong password.' });
+  }
+  if (config.totp) {
+    // Second step: the six-digit code from the authenticator app.
+    if (code === undefined || code === null || code === '') return sendJson(res, 401, { needCode: true });
+    const step = totp.verify(config.totp.secret, code);
+    if (step === null || step <= lastCodeStep) {
+      loginFails.push({ time: Date.now(), ip });
+      audit('signin_failed_code', { ip });
+      return sendJson(res, 401, { needCode: true, error: 'That code is not right. Wait for a new code and try again.' });
+    }
+    lastCodeStep = step; // each code works once
   }
   const sid = crypto.randomBytes(32).toString('base64url');
   sessions.set(sid, { created: Date.now(), lastSeen: Date.now() });
@@ -213,11 +285,13 @@ function handleRequest(req, res) {
       if (found) found.session.lastSeen = Date.now();
       return sendFile(res, found ? '/provider.html' : '/login.html');
     }
+    if (url.pathname === '/api/2fa') return handleTwoFactor(req, res, 'status');
     if (url.pathname.startsWith('/assets/')) return sendFile(res, url.pathname);
     return send(res, 404, 'Not found', { 'Content-Type': 'text/plain; charset=utf-8' });
   }
   if (req.method === 'POST' && url.pathname === '/api/login') return handleLogin(req, res);
   if (req.method === 'POST' && url.pathname === '/api/logout') return handleLogout(req, res);
+  if (req.method === 'POST' && url.pathname.startsWith('/api/2fa/')) return handleTwoFactor(req, res, url.pathname.slice(9));
   send(res, 405, 'Method not allowed', { 'Content-Type': 'text/plain; charset=utf-8' });
 }
 const server = http.createServer(handleRequest);

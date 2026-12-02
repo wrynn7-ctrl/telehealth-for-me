@@ -12,6 +12,7 @@
     "start": "node server/server.js"
   },
   "dependencies": {
+    "qrcode-generator": "^1.5.2",
     "selfsigned": "^2.4.1",
     "ws": "^8.18.0"
   }
