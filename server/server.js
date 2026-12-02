@@ -204,7 +204,7 @@ function handleLogout(req, res) {
 }
 
 // --------------------------------------------------------------------- http
-const server = http.createServer((req, res) => {
+function handleRequest(req, res) {
   const url = new URL(req.url, 'http://localhost');
   if (req.method === 'GET' || req.method === 'HEAD') {
     if (url.pathname === '/') return sendFile(res, '/index.html');
@@ -219,7 +219,8 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/login') return handleLogin(req, res);
   if (req.method === 'POST' && url.pathname === '/api/logout') return handleLogout(req, res);
   send(res, 405, 'Method not allowed', { 'Content-Type': 'text/plain; charset=utf-8' });
-});
+}
+const server = http.createServer(handleRequest);
 
 // --------------------------------------------------------------------- room
 // One room. People in `waiting` are visible to the provider only and cannot
@@ -404,7 +405,7 @@ function handleMessage(ctx, message) {
 const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 const socketsPerIp = new Map();
 
-server.on('upgrade', (req, socket, head) => {
+function handleUpgrade(req, socket, head) {
   const refuse = (status) => {
     socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
     socket.destroy();
@@ -456,7 +457,8 @@ server.on('upgrade', (req, socket, head) => {
 
     if (role === 'provider') joinAsProvider(ctx);
   });
-});
+}
+server.on('upgrade', handleUpgrade);
 
 // Every 10 seconds: drop dead connections, reset message budgets, and keep
 // the provider's sign-in alive only while their page is actually open.
@@ -496,6 +498,63 @@ server.listen(config.port, config.host, () => {
 if (config.stunPort) {
   stun.start(config.stunPort, (err) => console.error(`STUN server problem on UDP ${config.stunPort}: ${err.message}`));
   console.log(`STUN server listening on UDP ${config.stunPort}`);
+}
+
+// ------------------------------------------------- local network test mode
+// Started by Telehealth-LAN-test.bat. Lets your own devices on the same
+// network reach the app over HTTPS before a domain is set up. The certificate
+// is made by this computer, so browsers show a warning once. Not for clients.
+if (process.env.TELEHEALTH_LAN === '1') startLanTest();
+
+function startLanTest() {
+  const https = require('https');
+  const os = require('os');
+  const port = Number(process.env.TELEHEALTH_LAN_PORT) || 8443;
+  const addresses = Object.values(os.networkInterfaces())
+    .flat()
+    .filter((entry) => entry && entry.family === 'IPv4' && !entry.internal)
+    .map((entry) => entry.address);
+  if (!addresses.length) {
+    console.log('\nLocal network test: this computer has no network address, so nothing was started.');
+    return;
+  }
+
+  // Reuse the certificate while the computer's addresses stay the same, so
+  // the browser warning only has to be accepted once per device.
+  const certFile = path.join(configStore.DATA_DIR, 'lan-cert.json');
+  let cert = null;
+  try {
+    cert = JSON.parse(fs.readFileSync(certFile, 'utf8'));
+    if (cert.addresses.join() !== addresses.join() || cert.expires < Date.now()) cert = null;
+  } catch {
+    cert = null;
+  }
+  if (!cert) {
+    const altNames = [{ type: 2, value: 'localhost' }, ...addresses.map((ip) => ({ type: 7, ip }))];
+    const made = require('selfsigned').generate([{ name: 'commonName', value: 'Telehealth local test' }], {
+      keySize: 2048,
+      days: 90,
+      algorithm: 'sha256',
+      extensions: [
+        { name: 'basicConstraints', cA: false },
+        { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
+        { name: 'extKeyUsage', serverAuth: true },
+        { name: 'subjectAltName', altNames },
+      ],
+    });
+    cert = { addresses, expires: Date.now() + 80 * 24 * 3600 * 1000, key: made.private, cert: made.cert };
+    fs.writeFileSync(certFile, JSON.stringify(cert), { mode: 0o600 });
+  }
+
+  const lan = https.createServer({ key: cert.key, cert: cert.cert, minVersion: 'TLSv1.2' }, handleRequest);
+  lan.on('upgrade', handleUpgrade);
+  lan.on('error', (err) => console.error(`Local network test could not start on port ${port}: ${err.message}`));
+  lan.listen(port, '0.0.0.0', () => {
+    console.log('\nLocal network test is ON. On another device on this network, open:');
+    for (const ip of addresses) console.log(`    https://${ip}:${port}/`);
+    console.log('The browser will warn about the certificate once: choose Advanced, then Continue.');
+    console.log('If the page does not load at all, allow Node.js through Windows Firewall (Private networks).');
+  });
 }
 
 audit('server_started');

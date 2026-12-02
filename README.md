@@ -68,19 +68,21 @@ Both `Telehealth.bat` and `caddy run` must be running, and the computer must be 
 
 ### Testing from another device on your own network
 
-Opening `http://<this computer's address>:3000` from another device does not work, by design, for two reasons:
+Opening `http://<this computer's address>:3000` from another device does not work, by design:
 
 - The server only accepts connections from the computer it runs on, so the unencrypted port is never exposed.
 - Browsers block the camera and microphone on any page that is not HTTPS (the one exception is `localhost` on the same computer).
 
-To test on your network before your domain is ready:
+To test on your network before your domain is ready, no Caddy needed:
 
-1. On the host computer, run `ipconfig` in a terminal and note the **IPv4 Address** (for example `192.168.1.50`).
-2. Open `Caddyfile.lan` in Notepad and replace `192.168.1.50` with that address in both places it appears.
-3. With `Telehealth.bat` running, open a terminal in this folder and run `caddy run --config Caddyfile.lan`. Allow it through Windows Firewall if asked.
-4. On the other device, open `https://192.168.1.50/` (your address, with **https**). Accept the certificate warning once (Advanced, then Proceed). Use Chrome, Edge or Firefox for this test; iPhones and iPads may refuse the test certificate.
+1. Close the server window if it is open, then double-click **`Telehealth-LAN-test.bat`** instead of `Telehealth.bat`.
+2. The window prints an address such as `https://192.168.1.50:8443/`. Open exactly that on the other device, including `https` and `:8443`.
+3. The browser warns about the certificate once, because it is made by this computer rather than a public authority. Choose **Advanced**, then **Continue**.
+4. If the page does not load at all, Windows Firewall is blocking it. Allow Node.js on Private networks when Windows asks.
 
-This test setup is for your own devices only. Clients should always use your real domain, which has a proper certificate and no warning.
+Sign in as the provider on the host computer as usual (`http://localhost:3000/provider`).
+
+This is for your own devices only. Clients should always use your real domain, which has a proper certificate and no warning. Use `Telehealth.bat` for real visits.
 
 ## A typical visit
 
