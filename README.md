@@ -66,6 +66,22 @@ To change the password later, open a terminal in this folder and run `npm run se
 
 Both `Telehealth.bat` and `caddy run` must be running, and the computer must be awake (set Windows to never sleep while plugged in), whenever you see clients.
 
+### Testing from another device on your own network
+
+Opening `http://<this computer's address>:3000` from another device does not work, by design, for two reasons:
+
+- The server only accepts connections from the computer it runs on, so the unencrypted port is never exposed.
+- Browsers block the camera and microphone on any page that is not HTTPS (the one exception is `localhost` on the same computer).
+
+To test on your network before your domain is ready:
+
+1. On the host computer, run `ipconfig` in a terminal and note the **IPv4 Address** (for example `192.168.1.50`).
+2. Open `Caddyfile.lan` in Notepad and replace `192.168.1.50` with that address.
+3. With `Telehealth.bat` running, open a terminal in this folder and run `caddy run --config Caddyfile.lan`. Allow it through Windows Firewall if asked.
+4. On the other device, open `https://192.168.1.50/` (your address, with **https**). Accept the certificate warning once (Advanced, then Proceed). Use Chrome, Edge or Firefox for this test; iPhones and iPads may refuse the test certificate.
+
+This test setup is for your own devices only. Clients should always use your real domain, which has a proper certificate and no warning.
+
 ## A typical visit
 
 1. Sign in at `/provider` and allow the camera and microphone.

@@ -32,6 +32,12 @@
     event.preventDefault();
     const name = $('name').value.trim();
     if (!name) return;
+    if (!window.isSecureContext) {
+      // Browsers only allow the camera and microphone on https:// pages.
+      $('joinError').textContent = 'This page was opened without a secure connection, so the camera and microphone are blocked. Please use the https:// link from your provider.';
+      $('joinError').hidden = false;
+      return;
+    }
     if (!supported()) {
       $('joinError').textContent = 'This browser cannot do video visits. Please use a current version of Chrome, Edge, Firefox or Safari.';
       $('joinError').hidden = false;

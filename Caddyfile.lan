@@ -1,0 +1,13 @@
+# For testing from other devices on your own network, before your domain is
+# set up. Replace 192.168.1.50 with this computer's address (run "ipconfig"
+# and look for "IPv4 Address"), then run:
+#
+#     caddy run --config Caddyfile.lan
+#
+# Other devices then open https://192.168.1.50/ and will show a certificate
+# warning once, because the certificate is made by this computer rather than
+# a public authority. That is expected for this test setup only.
+https://192.168.1.50 {
+	tls internal
+	reverse_proxy 127.0.0.1:3000
+}
