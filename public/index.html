@@ -36,6 +36,22 @@
       <p class="stage-label" data-stage-label></p>
     </div>
     <div class="tiles" data-tiles></div>
+    <aside class="chat" data-chat hidden aria-label="Chat">
+      <div class="chat-head">
+        <h2>Chat</h2>
+        <button type="button" data-chat-close aria-label="Close chat">Close</button>
+      </div>
+      <p class="chat-hint">Messages and files go directly to everyone in this session. Nothing is stored; the chat is gone when this page closes.</p>
+      <ul class="chat-list" data-chat-list aria-live="polite"></ul>
+      <p class="chat-hint" data-chat-empty>No messages yet.</p>
+      <p class="chat-note" data-chat-note role="alert"></p>
+      <form class="chat-form" data-chat-form>
+        <input type="text" data-chat-input maxlength="4000" autocomplete="off" aria-label="Message">
+        <button type="submit" class="primary" data-chat-send>Send</button>
+        <button type="button" data-chat-attach>Send a file</button>
+        <input type="file" data-chat-file multiple hidden>
+      </form>
+    </aside>
     <div class="controls">
       <button type="button" data-sound class="attention" hidden>Turn on sound</button>
       <button type="button" data-mic>Mute</button>
@@ -43,6 +59,7 @@
       <button type="button" data-share>Share screen</button>
       <button type="button" data-selfview>Hide my picture</button>
       <select data-quality aria-label="Quality of the video I send"></select>
+      <button type="button" data-chat-toggle>Chat</button>
       <button type="button" id="leaveCall" class="danger">Leave</button>
     </div>
   </main>

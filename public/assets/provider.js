@@ -62,7 +62,11 @@
     $('waitingList').replaceChildren(
       ...waiting.map((person) =>
         personRow(person.name, waitedFor(person.since), [
-          ['Admit', 'primary', () => send({ t: 'admit', id: person.id })],
+          ['Admit', 'primary', () => {
+            // A new visit starts with an empty chat on the provider's screen.
+            if (call.peers.size === 0) call.clearChat();
+            send({ t: 'admit', id: person.id });
+          }],
           ['Turn away', '', () => confirm(`Turn ${person.name} away?`) && send({ t: 'deny', id: person.id })],
         ]),
       ),

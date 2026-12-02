@@ -12,10 +12,28 @@ const QUALITY = {
   high: { label: 'High (1080p)', width: 1920, height: 1080, frameRate: 30, bitrate: 3500000 },
 };
 
+const CHAT_TEXT_LIMIT = 4000;
+const CHAT_FILE_LIMIT = 100 * 1024 * 1024;
+const CHAT_CHUNK = 16 * 1024;
+
+function formatSize(bytes) {
+  if (bytes < 1024) return `${bytes} bytes`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+// A file name chosen by the other person: keep it a plain name.
+function cleanFileName(name) {
+  const clean = String(name || '').replace(/[^\p{L}\p{N} ._()-]/gu, '_').trim().slice(0, 120);
+  return clean || 'file';
+}
+
 class Call {
   constructor({ send, onChange }) {
     this.send = send; // (message) => void, sends over the websocket
     this.onChange = onChange || (() => {});
+    this.onChat = () => {}; // set by CallView; called when the chat changes
+    this.messages = []; // chat lives only in this page's memory
     this.peers = new Map();
     this.local = null; // camera + microphone stream
     this.screenTrack = null;
@@ -216,10 +234,152 @@ class Call {
         pc.addTransceiver(this.screenTrack || 'video', { direction: 'sendrecv' }),
       ];
       this.adoptLanes(peer, lanes);
+      this.adoptChannel(peer, pc.createDataChannel('chat'));
       pc.addEventListener('negotiationneeded', () => this.offer(peer));
+    } else {
+      pc.addEventListener('datachannel', (event) => this.adoptChannel(peer, event.channel));
     }
     this.onChange();
     return peer;
+  }
+
+  // ------------------------------------------------------------------ chat
+  // Messages and files travel over the same encrypted browser-to-browser
+  // connection as the video. They never pass through the server and are not
+  // saved anywhere; they disappear when the page is closed.
+  adoptChannel(peer, channel) {
+    channel.binaryType = 'arraybuffer';
+    channel.bufferedAmountLowThreshold = 256 * 1024;
+    peer.channel = channel;
+    peer.sendQueue = Promise.resolve();
+    channel.addEventListener('message', (event) => this.receive(peer, event.data));
+    channel.addEventListener('open', () => this.onChat());
+    channel.addEventListener('close', () => {
+      this.failIncoming(peer);
+      this.onChat();
+    });
+  }
+
+  openPeers() {
+    return [...this.peers.values()].filter((peer) => peer.channel && peer.channel.readyState === 'open');
+  }
+
+  addMessage(message) {
+    message.id = message.id || `m${Date.now()}${Math.random().toString(36).slice(2, 8)}`;
+    message.time = Date.now();
+    this.messages.push(message);
+    while (this.messages.length > 300) this.dropMessage(this.messages.shift());
+    this.onChat(message);
+    return message;
+  }
+
+  dropMessage(message) {
+    if (message.url) URL.revokeObjectURL(message.url);
+  }
+
+  clearChat() {
+    for (const message of this.messages) this.dropMessage(message);
+    this.messages = [];
+    this.onChat();
+  }
+
+  sendText(text) {
+    const clean = String(text).trim().slice(0, CHAT_TEXT_LIMIT);
+    const peers = this.openPeers();
+    if (!clean || !peers.length) return false;
+    for (const peer of peers) peer.channel.send(JSON.stringify({ type: 'text', text: clean }));
+    this.addMessage({ kind: 'text', mine: true, text: clean });
+    return true;
+  }
+
+  sendFile(file) {
+    const peers = this.openPeers();
+    if (!peers.length) return 'Nobody else is connected yet.';
+    if (file.size > CHAT_FILE_LIMIT) return `That file is too large. The limit is ${formatSize(CHAT_FILE_LIMIT)}.`;
+    if (file.size === 0) return 'That file is empty.';
+    const message = this.addMessage({ kind: 'file', mine: true, name: file.name, size: file.size, progress: 0, status: 'sending' });
+    let remaining = peers.length;
+    let failed = false;
+    for (const peer of peers) {
+      // One file at a time per person, in the order they were chosen.
+      peer.sendQueue = peer.sendQueue
+        .then(() => this.pushFile(peer, file, message))
+        .catch(() => (failed = true))
+        .then(() => {
+          if (--remaining > 0) return;
+          message.status = failed ? 'failed' : 'sent';
+          this.onChat(message);
+        });
+    }
+    return '';
+  }
+
+  async pushFile(peer, file, message) {
+    const channel = peer.channel;
+    channel.send(JSON.stringify({ type: 'file-start', name: file.name, size: file.size }));
+    for (let offset = 0; offset < file.size; offset += CHAT_CHUNK) {
+      if (channel.readyState !== 'open') throw new Error('connection closed');
+      if (channel.bufferedAmount > 1024 * 1024) {
+        await new Promise((resolve) => channel.addEventListener('bufferedamountlow', resolve, { once: true }));
+      }
+      channel.send(await file.slice(offset, offset + CHAT_CHUNK).arrayBuffer());
+      const progress = Math.min(1, (offset + CHAT_CHUNK) / file.size);
+      if (progress - message.progress >= 0.02 || progress === 1) {
+        message.progress = progress;
+        this.onChat(message);
+      }
+    }
+    channel.send(JSON.stringify({ type: 'file-end' }));
+  }
+
+  receive(peer, data) {
+    if (typeof data !== 'string') {
+      // A piece of the file this person is currently sending.
+      const incoming = peer.incoming;
+      if (!incoming) return;
+      incoming.parts.push(data);
+      incoming.received += data.byteLength;
+      if (incoming.received > incoming.message.size) return this.failIncoming(peer);
+      const progress = incoming.received / incoming.message.size;
+      if (progress - incoming.message.progress >= 0.02 || progress === 1) {
+        incoming.message.progress = progress;
+        this.onChat(incoming.message);
+      }
+      return;
+    }
+    let note;
+    try {
+      note = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (note.type === 'text' && typeof note.text === 'string') {
+      this.addMessage({ kind: 'text', from: peer.name, text: note.text.slice(0, CHAT_TEXT_LIMIT) });
+    } else if (note.type === 'file-start') {
+      this.failIncoming(peer);
+      const size = Number(note.size);
+      if (!Number.isFinite(size) || size <= 0 || size > CHAT_FILE_LIMIT) return;
+      const message = this.addMessage({ kind: 'file', from: peer.name, name: cleanFileName(note.name), size, progress: 0, status: 'receiving' });
+      peer.incoming = { message, parts: [], received: 0 };
+    } else if (note.type === 'file-end' && peer.incoming) {
+      const { message, parts, received } = peer.incoming;
+      peer.incoming = null;
+      if (received !== message.size) {
+        message.status = 'failed';
+      } else {
+        // Always offered as a download, never opened inside this page.
+        message.url = URL.createObjectURL(new Blob(parts, { type: 'application/octet-stream' }));
+        message.status = 'received';
+      }
+      this.onChat(message);
+    }
+  }
+
+  failIncoming(peer) {
+    if (!peer.incoming) return;
+    peer.incoming.message.status = 'failed';
+    this.onChat(peer.incoming.message);
+    peer.incoming = null;
   }
 
   adoptLanes(peer, lanes) {
@@ -288,9 +448,11 @@ class Call {
   removePeer(id) {
     const peer = this.peers.get(id);
     if (!peer) return;
+    this.failIncoming(peer);
     peer.pc.close();
     this.peers.delete(id);
     this.onChange();
+    this.onChat();
   }
 
   // Hangs up on everyone but keeps the camera running (used between visits).
@@ -306,6 +468,7 @@ class Call {
     if (this.local) for (const track of this.local.getTracks()) track.stop();
     this.local = null;
     this.state = { audio: false, video: false, screen: false };
+    this.clearChat();
   }
 }
 
@@ -340,6 +503,7 @@ class CallView {
       this.pinned = null;
       this.render();
     });
+    this.setupChat();
     this.q('sound').addEventListener('click', () => {
       this.q('sound').hidden = true;
       for (const video of root.querySelectorAll('video')) video.play().catch(() => {});
@@ -392,6 +556,110 @@ class CallView {
       // The browser blocked sound until the person clicks something.
       if (err.name === 'NotAllowedError' && !video.muted) this.q('sound').hidden = false;
     });
+  }
+
+  // ------------------------------------------------------------------ chat
+  setupChat() {
+    const call = this.call;
+    this.chatRows = new Map();
+    this.unread = 0;
+    const panel = this.q('chat');
+    const input = this.q('chat-input');
+    const picker = this.q('chat-file');
+    const open = (yes) => {
+      panel.hidden = !yes;
+      this.root.classList.toggle('chat-open', yes);
+      if (yes) {
+        this.unread = 0;
+        input.focus();
+        this.q('chat-list').scrollTop = this.q('chat-list').scrollHeight;
+      }
+      this.renderChatState();
+    };
+    this.q('chat-toggle').addEventListener('click', () => open(panel.hidden));
+    this.q('chat-close').addEventListener('click', () => open(false));
+    this.q('chat-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (call.sendText(input.value)) input.value = '';
+    });
+    this.q('chat-attach').addEventListener('click', () => picker.click());
+    picker.addEventListener('change', () => {
+      const problems = [...picker.files].map((file) => call.sendFile(file)).filter(Boolean);
+      this.q('chat-note').textContent = problems[0] || '';
+      picker.value = '';
+    });
+    call.onChat = (message) => {
+      if (message && !message.mine && panel.hidden && !this.chatRows.has(message.id)) this.unread += 1;
+      this.renderChat();
+    };
+    this.renderChat();
+  }
+
+  renderChatState() {
+    const connected = this.call.openPeers().length > 0;
+    for (const name of ['chat-input', 'chat-send', 'chat-attach']) this.q(name).disabled = !connected;
+    this.q('chat-input').placeholder = connected ? 'Type a message' : 'Nobody else is connected yet';
+    const toggle = this.q('chat-toggle');
+    toggle.textContent = this.unread ? `Chat (${this.unread} new)` : 'Chat';
+    toggle.classList.toggle('attention', this.unread > 0);
+    toggle.classList.toggle('on', !this.q('chat').hidden);
+  }
+
+  renderChat() {
+    const list = this.q('chat-list');
+    const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+    const live = new Set(this.call.messages.map((message) => message.id));
+    for (const [id, row] of this.chatRows) {
+      if (!live.has(id)) {
+        row.item.remove();
+        this.chatRows.delete(id);
+      }
+    }
+    for (const message of this.call.messages) {
+      let row = this.chatRows.get(message.id);
+      if (!row) {
+        const item = document.createElement('li');
+        item.className = message.mine ? 'chat-mine' : 'chat-theirs';
+        const who = document.createElement('div');
+        who.className = 'chat-who';
+        const time = new Date(message.time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        who.textContent = `${message.mine ? 'You' : message.from} · ${time}`;
+        const body = document.createElement('div');
+        body.className = 'chat-body';
+        item.append(who, body);
+        list.append(item);
+        row = { item, body };
+        this.chatRows.set(message.id, row);
+      }
+      if (message.kind === 'text') {
+        row.body.textContent = message.text;
+      } else {
+        const percent = `${Math.round(message.progress * 100)}%`;
+        const status = {
+          sending: `Sending… ${percent}`,
+          sent: 'Sent',
+          receiving: `Receiving… ${percent}`,
+          received: '',
+          failed: 'Did not arrive',
+        }[message.status];
+        const title = document.createElement('strong');
+        title.textContent = message.name;
+        const detail = document.createElement('span');
+        detail.textContent = ` (${formatSize(message.size)}) ${status}`;
+        row.body.replaceChildren(title, detail);
+        if (message.url) {
+          const link = document.createElement('a');
+          link.href = message.url;
+          link.download = message.name;
+          link.textContent = 'Save file';
+          link.className = 'chat-save';
+          row.body.append(link);
+        }
+      }
+    }
+    this.q('chat-empty').hidden = this.call.messages.length > 0;
+    if (atBottom) list.scrollTop = list.scrollHeight;
+    this.renderChatState();
   }
 
   render() {

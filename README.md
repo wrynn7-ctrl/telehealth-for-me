@@ -6,7 +6,7 @@ A private video-visit app that runs in the browser and is hosted on your own Win
 - **You** sign in at `/provider`, see who is waiting, and admit (or turn away) each person.
 - Sessions can be one-on-one or a small group (up to 8 people including you).
 - Anyone in the session can share their screen.
-- Audio, video and screen sharing travel encrypted directly between the browsers. They do not pass through the server, and nothing is recorded or stored.
+- Audio, video, screen sharing, chat messages and files travel encrypted directly between the browsers. They do not pass through the server, and nothing is recorded or stored.
 
 ## What "HIPAA compliant" means here
 
@@ -99,6 +99,17 @@ Good to know:
 - Each code works once. If a code is refused, wait for the app to show the next one.
 - The codes depend on the clock. Keep Windows set to automatic time.
 - **Lost your phone?** On the server computer, open a terminal in this folder, run `npm run setup -- --disable-2fa`, restart `Telehealth.bat`, sign in with your password and set it up again.
+
+## Chat and files
+
+During a session, anyone can click **Chat** to send messages and files.
+
+- Messages and files go to **everyone in the session**. In a group, there is no private message to one person.
+- They travel over the same encrypted browser-to-browser connection as the video. They never pass through the server and are not stored anywhere.
+- A received file shows a **Save file** link; nothing is saved to the computer until the person clicks it. Files can be up to 100 MB each.
+- A client's chat is gone when they leave. Yours stays on screen after the session ends, so you can still save a file, and is cleared when you admit the first person of the next visit.
+- Someone who joins partway through does not see earlier messages.
+- If you need a record of what was said or sent, save or copy it during the visit into your own records system.
 
 ## Notifications
 
