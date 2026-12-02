@@ -76,7 +76,7 @@ Opening `http://<this computer's address>:3000` from another device does not wor
 To test on your network before your domain is ready:
 
 1. On the host computer, run `ipconfig` in a terminal and note the **IPv4 Address** (for example `192.168.1.50`).
-2. Open `Caddyfile.lan` in Notepad and replace `192.168.1.50` with that address.
+2. Open `Caddyfile.lan` in Notepad and replace `192.168.1.50` with that address in both places it appears.
 3. With `Telehealth.bat` running, open a terminal in this folder and run `caddy run --config Caddyfile.lan`. Allow it through Windows Firewall if asked.
 4. On the other device, open `https://192.168.1.50/` (your address, with **https**). Accept the certificate warning once (Advanced, then Proceed). Use Chrome, Edge or Firefox for this test; iPhones and iPads may refuse the test certificate.
 
