@@ -42,24 +42,58 @@ class Call {
       /* not remembered for next time, still applied now */
     }
     const preset = QUALITY[level];
-    const track = this.track('video');
+    const wanted = { width: { ideal: preset.width }, height: { ideal: preset.height }, frameRate: { ideal: preset.frameRate } };
+    let track = this.track('video');
     if (track) {
       try {
-        await track.applyConstraints({ width: { ideal: preset.width }, height: { ideal: preset.height }, frameRate: { ideal: preset.frameRate } });
+        await track.applyConstraints(wanted);
       } catch {
         /* the camera cannot do this size; it keeps the closest it has */
       }
+      // Some cameras and browsers ignore a size change while the camera is
+      // running. If the picture is still smaller than asked for, reopen the
+      // camera at the new size and swap it in.
+      if ((track.getSettings().height || 0) < preset.height) track = await this.reopenCamera(track, wanted);
     }
     for (const peer of this.peers.values()) this.applyBitrate(peer);
     this.onChange();
   }
 
+  async reopenCamera(old, wanted) {
+    const before = old.getSettings();
+    let stream;
+    try {
+      const device = before.deviceId ? { deviceId: { exact: before.deviceId } } : { facingMode: 'user' };
+      stream = await navigator.mediaDevices.getUserMedia({ video: { ...wanted, ...device } });
+    } catch {
+      return old;
+    }
+    const fresh = stream.getVideoTracks()[0];
+    if ((fresh.getSettings().height || 0) <= (before.height || 0)) {
+      fresh.stop(); // the camera really has nothing bigger
+      return old;
+    }
+    fresh.enabled = old.enabled;
+    this.local.removeTrack(old);
+    this.local.addTrack(fresh);
+    for (const peer of this.peers.values()) if (peer.senders) peer.senders.video.replaceTrack(fresh).catch(() => {});
+    old.stop();
+    return fresh;
+  }
+
+  // Tells the connection how much to send. This works even when the camera
+  // itself would not change size: the picture is shrunk before sending.
   applyBitrate(peer) {
     if (!peer.senders) return;
+    const preset = QUALITY[this.quality];
     const sender = peer.senders.video;
     const parameters = sender.getParameters();
     if (!parameters.encodings || !parameters.encodings.length) return;
-    parameters.encodings[0].maxBitrate = QUALITY[this.quality].bitrate;
+    const track = this.track('video');
+    const height = (track && track.getSettings().height) || preset.height;
+    parameters.encodings[0].maxBitrate = preset.bitrate;
+    parameters.encodings[0].maxFramerate = preset.frameRate;
+    parameters.encodings[0].scaleResolutionDownBy = Math.max(1, height / preset.height);
     sender.setParameters(parameters).catch(() => {});
   }
 
@@ -320,6 +354,7 @@ class CallView {
     video.autoplay = true;
     video.playsInline = true;
     video.muted = isSelf;
+    video.addEventListener('resize', () => this.render()); // keeps the "720p" readout current
     const avatar = document.createElement('div');
     avatar.className = 'avatar';
     avatar.textContent = (name.trim()[0] || '?').toUpperCase();
@@ -347,6 +382,12 @@ class CallView {
     return entry;
   }
 
+  // " · 720p": the size of the picture actually arriving (for your own
+  // picture, the size your camera is producing).
+  sizeOf(video, videoOn) {
+    return videoOn && video.videoHeight ? ` · ${Math.min(video.videoWidth, video.videoHeight)}p` : '';
+  }
+
   play(video) {
     const attempt = video.play();
     if (attempt) attempt.catch((err) => {
@@ -371,7 +412,7 @@ class CallView {
       self.video.srcObject = call.local;
       this.play(self.video);
     }
-    self.label.textContent = `${this.selfName} (you)`;
+    self.label.textContent = `${this.selfName} (you)${this.sizeOf(self.video, call.state.video)}`;
     self.tile.classList.toggle('no-video', !call.state.video);
     self.status.textContent = call.state.audio ? '' : 'Muted';
     self.tile.hidden = this.hideSelf;
@@ -385,7 +426,7 @@ class CallView {
         entry.video.srcObject = peer.media;
         this.play(entry.video);
       }
-      entry.label.textContent = peer.name;
+      entry.label.textContent = `${peer.name}${this.sizeOf(entry.video, peer.state.video)}`;
       entry.tile.classList.toggle('no-video', !peer.state.video);
       entry.status.textContent = !peer.connected ? 'Connecting…' : peer.state.audio ? '' : 'Muted';
       if (peer.state.screen && !sharer) sharer = peer;
