@@ -7,10 +7,9 @@
 // CallView  - draws the video tiles, the shared screen and the buttons.
 
 const QUALITY = {
-  low: { label: 'Low', width: 320, height: 180, frameRate: 15, bitrate: 150000 },
-  medium: { label: 'Medium', width: 640, height: 360, frameRate: 24, bitrate: 500000 },
-  high: { label: 'High', width: 1280, height: 720, frameRate: 30, bitrate: 1500000 },
-  hd: { label: 'HD', width: 1920, height: 1080, frameRate: 30, bitrate: 3500000 },
+  low: { label: 'Low (480p)', width: 854, height: 480, frameRate: 24, bitrate: 800000 },
+  medium: { label: 'Medium (720p)', width: 1280, height: 720, frameRate: 30, bitrate: 1800000 },
+  high: { label: 'High (1080p)', width: 1920, height: 1080, frameRate: 30, bitrate: 3500000 },
 };
 
 class Call {
@@ -22,9 +21,9 @@ class Call {
     this.screenTrack = null;
     this.iceServers = [];
     this.state = { audio: false, video: false, screen: false };
-    this.quality = 'high';
+    this.quality = 'medium';
     try {
-      const saved = localStorage.getItem('videoQuality');
+      const saved = localStorage.getItem('videoQuality2');
       if (QUALITY[saved]) this.quality = saved;
     } catch {
       /* storage unavailable: use the default */
@@ -37,7 +36,7 @@ class Call {
     if (!QUALITY[level]) return;
     this.quality = level;
     try {
-      localStorage.setItem('videoQuality', level);
+      localStorage.setItem('videoQuality2', level);
     } catch {
       /* not remembered for next time, still applied now */
     }
@@ -382,8 +381,7 @@ class CallView {
     return entry;
   }
 
-  // " · 720p": the size of the picture actually arriving (for your own
-  // picture, the size your camera is producing).
+  // " · 720p": the size of the picture actually arriving.
   sizeOf(video, videoOn) {
     return videoOn && video.videoHeight ? ` · ${Math.min(video.videoWidth, video.videoHeight)}p` : '';
   }
@@ -412,7 +410,10 @@ class CallView {
       self.video.srcObject = call.local;
       this.play(self.video);
     }
-    self.label.textContent = `${this.selfName} (you)${this.sizeOf(self.video, call.state.video)}`;
+    // Own label: the size being sent, which is the camera's size capped by
+    // the chosen quality.
+    const sending = Math.min(self.video.videoHeight, self.video.videoWidth, QUALITY[call.quality].height);
+    self.label.textContent = `${this.selfName} (you)${call.state.video && sending ? ` · ${sending}p` : ''}`;
     self.tile.classList.toggle('no-video', !call.state.video);
     self.status.textContent = call.state.audio ? '' : 'Muted';
     self.tile.hidden = this.hideSelf;
