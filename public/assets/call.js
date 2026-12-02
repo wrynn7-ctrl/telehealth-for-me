@@ -6,6 +6,13 @@
 //             browsers and never pass through the server.
 // CallView  - draws the video tiles, the shared screen and the buttons.
 
+const QUALITY = {
+  low: { label: 'Low', width: 320, height: 180, frameRate: 15, bitrate: 150000 },
+  medium: { label: 'Medium', width: 640, height: 360, frameRate: 24, bitrate: 500000 },
+  high: { label: 'High', width: 1280, height: 720, frameRate: 30, bitrate: 1500000 },
+  hd: { label: 'HD', width: 1920, height: 1080, frameRate: 30, bitrate: 3500000 },
+};
+
 class Call {
   constructor({ send, onChange }) {
     this.send = send; // (message) => void, sends over the websocket
@@ -15,6 +22,45 @@ class Call {
     this.screenTrack = null;
     this.iceServers = [];
     this.state = { audio: false, video: false, screen: false };
+    this.quality = 'high';
+    try {
+      const saved = localStorage.getItem('videoQuality');
+      if (QUALITY[saved]) this.quality = saved;
+    } catch {
+      /* storage unavailable: use the default */
+    }
+  }
+
+  // Picture quality of the camera video this person sends to everyone else.
+  // Lower settings use less internet bandwidth and suit slow connections.
+  async setQuality(level) {
+    if (!QUALITY[level]) return;
+    this.quality = level;
+    try {
+      localStorage.setItem('videoQuality', level);
+    } catch {
+      /* not remembered for next time, still applied now */
+    }
+    const preset = QUALITY[level];
+    const track = this.track('video');
+    if (track) {
+      try {
+        await track.applyConstraints({ width: { ideal: preset.width }, height: { ideal: preset.height }, frameRate: { ideal: preset.frameRate } });
+      } catch {
+        /* the camera cannot do this size; it keeps the closest it has */
+      }
+    }
+    for (const peer of this.peers.values()) this.applyBitrate(peer);
+    this.onChange();
+  }
+
+  applyBitrate(peer) {
+    if (!peer.senders) return;
+    const sender = peer.senders.video;
+    const parameters = sender.getParameters();
+    if (!parameters.encodings || !parameters.encodings.length) return;
+    parameters.encodings[0].maxBitrate = QUALITY[this.quality].bitrate;
+    sender.setParameters(parameters).catch(() => {});
   }
 
   setIce(ice) {
@@ -29,7 +75,8 @@ class Call {
   async startMedia() {
     if (this.local) return this.local;
     const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-    const video = { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' };
+    const preset = QUALITY[this.quality];
+    const video = { width: { ideal: preset.width }, height: { ideal: preset.height }, frameRate: { ideal: preset.frameRate }, facingMode: 'user' };
     try {
       this.local = await navigator.mediaDevices.getUserMedia({ audio, video });
     } catch {
@@ -121,6 +168,7 @@ class Call {
     });
     pc.addEventListener('connectionstatechange', () => {
       peer.connected = pc.connectionState === 'connected';
+      if (peer.connected) this.applyBitrate(peer);
       if (pc.connectionState === 'failed') {
         if (initiator) pc.restartIce();
         else this.send({ t: 'signal', to: peer.id, data: { restart: true } });
@@ -231,12 +279,15 @@ class Call {
 class CallView {
   // root must contain the markup from call section of the page:
   // [data-stage], [data-stage-video], [data-stage-label], [data-tiles],
-  // [data-mic], [data-camera], [data-share], [data-sound]
+  // [data-mic], [data-camera], [data-share], [data-sound], [data-selfview],
+  // [data-quality]
   constructor(root, call, { selfName }) {
     this.root = root;
     this.call = call;
     this.selfName = selfName;
     this.tiles = new Map();
+    this.pinned = null; // 'self' or a person's id: whose face is shown large
+    this.hideSelf = false; // hides your own picture from your own screen only
     this.q = (name) => root.querySelector(`[data-${name}]`);
 
     this.q('mic').addEventListener('click', () => call.setMic(!call.state.audio));
@@ -244,6 +295,18 @@ class CallView {
     const share = this.q('share');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) share.hidden = true;
     share.addEventListener('click', () => (call.state.screen ? call.stopScreen() : call.startScreen()));
+    this.q('selfview').addEventListener('click', () => {
+      this.hideSelf = !this.hideSelf;
+      this.render();
+    });
+    const quality = this.q('quality');
+    for (const [value, preset] of Object.entries(QUALITY)) quality.add(new Option(`Quality: ${preset.label}`, value));
+    quality.value = call.quality;
+    quality.addEventListener('change', () => call.setQuality(quality.value));
+    this.q('stage').addEventListener('click', () => {
+      this.pinned = null;
+      this.render();
+    });
     this.q('sound').addEventListener('click', () => {
       this.q('sound').hidden = true;
       for (const video of root.querySelectorAll('video')) video.play().catch(() => {});
@@ -265,6 +328,19 @@ class CallView {
     const status = document.createElement('div');
     status.className = 'tile-status';
     tile.append(video, avatar, label, status);
+    // Click (or Enter) on a person to show them large; again to go back.
+    tile.tabIndex = 0;
+    tile.setAttribute('role', 'button');
+    const toggle = () => {
+      this.pinned = this.pinned === id ? null : id;
+      this.render();
+    };
+    tile.addEventListener('click', toggle);
+    tile.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      toggle();
+    });
     this.q('tiles').append(tile);
     const entry = { tile, video, avatar, label, status };
     this.tiles.set(id, entry);
@@ -298,6 +374,8 @@ class CallView {
     self.label.textContent = `${this.selfName} (you)`;
     self.tile.classList.toggle('no-video', !call.state.video);
     self.status.textContent = call.state.audio ? '' : 'Muted';
+    self.tile.hidden = this.hideSelf;
+    if (!wanted.has(this.pinned) || (this.pinned === 'self' && this.hideSelf)) this.pinned = null;
 
     // Everyone else.
     let sharer = null;
@@ -313,25 +391,39 @@ class CallView {
       if (peer.state.screen && !sharer) sharer = peer;
     }
 
-    // Shared screen, shown large above the tiles.
+    // The large area above the tiles: a shared screen if there is one,
+    // otherwise the person chosen by clicking their picture.
     const stage = this.q('stage');
     const stageVideo = this.q('stage-video');
     const stageLabel = this.q('stage-label');
+    let source = null;
+    let label = call.state.screen ? 'You are sharing your screen' : '';
     if (sharer) {
-      if (stageVideo.srcObject !== sharer.screen) {
-        stageVideo.srcObject = sharer.screen;
-        this.play(stageVideo);
-      }
-      stageVideo.hidden = false;
-      stageLabel.textContent = `${sharer.name} is sharing their screen`;
-    } else {
-      stageVideo.srcObject = null;
-      stageVideo.hidden = true;
-      stageLabel.textContent = call.state.screen ? 'You are sharing your screen' : '';
+      source = sharer.screen;
+      label = `${sharer.name} is sharing their screen`;
+    } else if (this.pinned) {
+      const peer = call.peers.get(this.pinned);
+      const name = peer ? peer.name : `${this.selfName} (you)`;
+      const videoOn = peer ? peer.state.video : call.state.video;
+      source = peer ? peer.media : call.local;
+      label = [label, videoOn ? name : `${name} – camera off`].filter(Boolean).join(' · ');
     }
-    stage.hidden = !sharer && !call.state.screen;
+    if (stageVideo.srcObject !== source) {
+      stageVideo.srcObject = source;
+      if (source) this.play(stageVideo);
+    }
+    stageVideo.hidden = !source;
+    stageVideo.classList.toggle('mirror', !sharer && this.pinned === 'self');
+    stage.classList.toggle('stage-person', !sharer && !!this.pinned);
+    stageLabel.textContent = label;
+    stage.hidden = !source && !call.state.screen;
     this.root.classList.toggle('has-stage', !stage.hidden);
-    this.q('tiles').dataset.count = String(this.tiles.size);
+    for (const [id, entry] of this.tiles) {
+      const large = !sharer && this.pinned === id;
+      entry.tile.classList.toggle('pinned', large);
+      entry.tile.setAttribute('aria-pressed', String(large));
+      entry.tile.title = large ? 'Click to return to the normal view' : 'Click to show large';
+    }
 
     // Buttons.
     const mic = this.q('mic');
@@ -347,6 +439,10 @@ class CallView {
     const share = this.q('share');
     share.textContent = call.state.screen ? 'Stop sharing' : 'Share screen';
     share.classList.toggle('on', call.state.screen);
+    const selfview = this.q('selfview');
+    selfview.textContent = this.hideSelf ? 'Show my picture' : 'Hide my picture';
+    selfview.classList.toggle('off', this.hideSelf);
+    selfview.setAttribute('aria-pressed', String(this.hideSelf));
   }
 }
 
