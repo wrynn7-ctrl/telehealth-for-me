@@ -84,6 +84,68 @@
     $('endSession').hidden = members.length === 0;
   }
 
+  // ---------------------------------------------------------- notifications
+  // Pop-up notifications from the browser, so arrivals and security alerts
+  // are noticed even when this tab is in the background.
+  const canNotify = 'Notification' in window;
+
+  function desktopNotify(title, body) {
+    if (!canNotify || Notification.permission !== 'granted') return;
+    try {
+      const note = new Notification(title, { body, tag: title });
+      note.addEventListener('click', () => {
+        window.focus();
+        note.close();
+      });
+    } catch {
+      /* the list, chime and tab title still update */
+    }
+  }
+
+  function refreshNotifyButton() {
+    const button = $('desktopAlerts');
+    if (!canNotify) return;
+    button.hidden = Notification.permission === 'granted';
+    button.disabled = Notification.permission === 'denied';
+    if (Notification.permission === 'denied') button.textContent = 'Notifications are blocked in this browser';
+  }
+
+  $('desktopAlerts').addEventListener('click', async () => {
+    await Notification.requestPermission();
+    refreshNotifyButton();
+    desktopNotify('Notifications are on', 'You will be told when someone enters the waiting room.');
+  });
+  refreshNotifyButton();
+
+  function showAlert(text, time) {
+    const item = document.createElement('li');
+    item.textContent = `${new Date(time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} – ${text}`;
+    $('alertList').prepend(item);
+    while ($('alertList').children.length > 5) $('alertList').lastChild.remove();
+    $('alerts').hidden = false;
+  }
+
+  $('alertDismiss').addEventListener('click', () => {
+    $('alertList').replaceChildren();
+    $('alerts').hidden = true;
+  });
+
+  async function showActivity() {
+    try {
+      const response = await fetch('/api/activity');
+      if (!response.ok) return;
+      const info = await response.json();
+      const when = (entry) => `${new Date(entry.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} from ${entry.where}`;
+      const lines = [info.previous ? `Previous sign-in: ${when(info.previous)}.` : 'No earlier sign-in on record.'];
+      if (info.failedBefore) lines.push(`${info.failedBefore} failed attempt${info.failedBefore === 1 ? '' : 's'} before this sign-in.`);
+      $('activity').textContent = lines.join(' ');
+      $('activity').classList.toggle('warn', info.failedBefore > 0);
+    } catch {
+      /* not critical */
+    }
+  }
+  showActivity();
+
   function chime() {
     try {
       const audio = new AudioContext();
@@ -124,7 +186,11 @@
         const arrivals = message.list.filter((person) => !knownWaiting.has(person.id));
         waiting = message.list;
         knownWaiting = new Set(waiting.map((person) => person.id));
-        if (arrivals.length) chime();
+        if (arrivals.length) {
+          chime();
+          // No name in the pop-up: Windows keeps notifications in its history.
+          desktopNotify('Someone is in your waiting room', 'Open the Telehealth tab to admit them.');
+        }
         render();
         break;
       }
@@ -139,6 +205,11 @@
         break;
       case 'state':
         call.setPeerState(message.id, message.state);
+        break;
+      case 'alert':
+        showAlert(message.text, message.time);
+        desktopNotify('Telehealth security alert', message.text);
+        chime();
         break;
       case 'notice':
         $('notice').textContent = message.text;

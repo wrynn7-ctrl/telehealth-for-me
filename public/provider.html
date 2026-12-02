@@ -9,9 +9,14 @@
 </head>
 <body class="page-provider in-call">
   <aside class="side">
+    <div id="alerts" class="alerts" role="alert" hidden>
+      <ul id="alertList"></ul>
+      <button id="alertDismiss" type="button">Dismiss</button>
+    </div>
     <section>
       <h2>Waiting room <span id="waitingCount" class="count" hidden></span></h2>
       <p id="waitingEmpty" class="fine">Nobody is waiting.</p>
+      <button id="desktopAlerts" type="button" hidden>Turn on desktop notifications</button>
       <ul id="waitingList" class="people" aria-live="polite"></ul>
     </section>
 
@@ -33,6 +38,8 @@
       <h2>Two-factor sign-in</h2>
       <p id="twoFactorStatus" class="fine">Checking…</p>
       <button id="twoFactorButton" type="button" hidden></button>
+      <h2>Sign-in activity</h2>
+      <p id="activity" class="fine"></p>
       <button id="signOut" type="button">Sign out</button>
     </section>
   </aside>

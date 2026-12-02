@@ -162,6 +162,49 @@ function loginBlocked(ip) {
   return loginFails.filter((fail) => fail.ip === ip).length >= LOGIN_MAX_FAILS_PER_IP;
 }
 
+// ------------------------------------------------------ sign-in activity
+// Remembers the previous provider sign-in and failed attempts, so the
+// provider page can show them and a signed-in provider is alerted live.
+const ACTIVITY_FILE = path.join(configStore.DATA_DIR, 'activity.json');
+let activity = { last: null, previous: null, failedSinceLast: 0, failedBeforeLast: 0 };
+try {
+  activity = { ...activity, ...JSON.parse(fs.readFileSync(ACTIVITY_FILE, 'utf8')) };
+} catch {
+  /* first run */
+}
+
+function saveActivity() {
+  fs.writeFile(ACTIVITY_FILE, JSON.stringify(activity), { mode: 0o600 }, () => {});
+}
+
+function describeAddress(ip) {
+  return isLoopback(ip) ? 'this server computer' : `internet address ${ip}`;
+}
+
+function alertProvider(text) {
+  if (room.provider) sendTo(room.provider.ws, { t: 'alert', text, time: Date.now() });
+}
+
+function recordFailedSignin(ip) {
+  activity.failedSinceLast += 1;
+  saveActivity();
+  alertProvider(`Failed provider sign-in attempt from ${describeAddress(ip)}.`);
+}
+
+function recordSignin(ip) {
+  alertProvider(`Someone just signed in as provider from ${describeAddress(ip)}. If that was not you, change your password now.`);
+  activity.previous = activity.last;
+  activity.failedBeforeLast = activity.failedSinceLast;
+  activity.failedSinceLast = 0;
+  activity.last = { time: Date.now(), where: describeAddress(ip) };
+  saveActivity();
+}
+
+function handleActivity(req, res) {
+  if (!sessionFor(req)) return sendJson(res, 401, { error: 'Please sign in again.' });
+  sendJson(res, 200, { current: activity.last, previous: activity.previous, failedBefore: activity.failedBeforeLast, failedSince: activity.failedSinceLast });
+}
+
 let lastCodeStep = 0;
 
 // Two-factor settings can only be changed from the host computer itself,
@@ -237,6 +280,7 @@ async function handleLogin(req, res) {
   }
   if (typeof password !== 'string' || !configStore.verifyPassword(password, config.password)) {
     loginFails.push({ time: Date.now(), ip });
+    recordFailedSignin(ip);
     audit('signin_failed', { ip });
     return sendJson(res, 401, { error: 'Wrong password.' });
   }
@@ -246,6 +290,7 @@ async function handleLogin(req, res) {
     const step = totp.verify(config.totp.secret, code);
     if (step === null || step <= lastCodeStep) {
       loginFails.push({ time: Date.now(), ip });
+    recordFailedSignin(ip);
       audit('signin_failed_code', { ip });
       return sendJson(res, 401, { needCode: true, error: 'That code is not right. Wait for a new code and try again.' });
     }
@@ -254,6 +299,7 @@ async function handleLogin(req, res) {
   const sid = crypto.randomBytes(32).toString('base64url');
   sessions.set(sid, { created: Date.now(), lastSeen: Date.now() });
   audit('signin', { ip });
+  recordSignin(ip);
   send(res, 200, JSON.stringify({ ok: true }), {
     'Content-Type': 'application/json; charset=utf-8',
     'Set-Cookie': cookieHeader(sid, config.maxSessionHours * 3600),
@@ -286,6 +332,7 @@ function handleRequest(req, res) {
       return sendFile(res, found ? '/provider.html' : '/login.html');
     }
     if (url.pathname === '/api/2fa') return handleTwoFactor(req, res, 'status');
+    if (url.pathname === '/api/activity') return handleActivity(req, res);
     if (url.pathname.startsWith('/assets/')) return sendFile(res, url.pathname);
     return send(res, 404, 'Not found', { 'Content-Type': 'text/plain; charset=utf-8' });
   }

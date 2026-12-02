@@ -100,6 +100,14 @@ Good to know:
 - The codes depend on the clock. Keep Windows set to automatic time.
 - **Lost your phone?** On the server computer, open a terminal in this folder, run `npm run setup -- --disable-2fa`, restart `Telehealth.bat`, sign in with your password and set it up again.
 
+## Notifications
+
+- **Someone enters the waiting room:** a chime, a count in the browser tab, and a desktop pop-up. For the pop-up, click **Turn on desktop notifications** on the provider page once and choose Allow. The pop-up never includes the client's name, because Windows keeps notifications in its history.
+- **Someone signs in as provider, or fails to, while you are signed in:** a red alert at the top of the left panel, plus a pop-up.
+- **Sign-in activity** in the left panel shows when and from where the previous sign-in happened, and how many failed attempts came before your current one.
+
+These all need the provider page to be open. The app does not send email or text messages.
+
 ## A typical visit
 
 1. Sign in at `/provider` and allow the camera and microphone.

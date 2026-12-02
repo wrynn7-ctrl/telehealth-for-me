@@ -269,3 +269,10 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 .overlay form.card { max-height: 100%; overflow-y: auto; }
 .side-foot h2 { margin-top: 16px; }
 .side-foot h2:first-child { margin-top: 0; }
+
+/* ------------------------------------------------------- notifications */
+.alerts { padding: 12px; border-radius: var(--radius); background: #5c1a15; color: #fff; }
+.alerts ul { margin: 0 0 8px; padding-left: 1.1em; font-size: 0.875rem; }
+.alerts button { min-height: 40px; border-color: rgba(255, 255, 255, 0.5); color: #fff; }
+.side .fine.warn { color: #ffb4ab; font-weight: 600; }
+#desktopAlerts { margin-top: 4px; }
