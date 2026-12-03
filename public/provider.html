@@ -8,7 +8,8 @@
   <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body class="page-provider in-call">
-  <aside class="side">
+  <button type="button" id="sideToggle" class="side-toggle" aria-expanded="false">Waiting room</button>
+  <aside class="side" id="side">
     <div id="alerts" class="alerts" role="alert" hidden>
       <ul id="alertList"></ul>
       <button id="alertDismiss" type="button">Dismiss</button>
@@ -69,6 +70,7 @@
         <input type="file" data-chat-file multiple hidden>
       </form>
     </aside>
+    <button type="button" class="menu-toggle" data-menu-toggle aria-expanded="false">Menu</button>
     <div class="controls">
       <button type="button" data-sound class="attention" hidden>Turn on sound</button>
       <button type="button" data-mic>Mute</button>

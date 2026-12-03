@@ -527,6 +527,9 @@ class CallView {
       this.render();
     });
     this.setupChat();
+    // On phones the buttons are tucked behind a "Menu" button so the video
+    // can fill the screen.
+    this.q('menu-toggle').addEventListener('click', () => this.openMenu(!this.root.classList.contains('menu-open')));
     this.q('sound').addEventListener('click', () => {
       this.q('sound').hidden = true;
       for (const video of root.querySelectorAll('video')) video.play().catch(() => {});
@@ -577,8 +580,17 @@ class CallView {
     const attempt = video.play();
     if (attempt) attempt.catch((err) => {
       // The browser blocked sound until the person clicks something.
-      if (err.name === 'NotAllowedError' && !video.muted) this.q('sound').hidden = false;
+      if (err.name === 'NotAllowedError' && !video.muted) {
+        this.q('sound').hidden = false;
+        this.openMenu(true); // make sure the button is seen on a phone
+      }
     });
+  }
+
+  openMenu(yes) {
+    this.root.classList.toggle('menu-open', yes);
+    this.q('menu-toggle').setAttribute('aria-expanded', String(yes));
+    this.renderChatState();
   }
 
   // ------------------------------------------------------------------ chat
@@ -626,6 +638,10 @@ class CallView {
     toggle.textContent = this.unread ? `Chat (${this.unread} new)` : 'Chat';
     toggle.classList.toggle('attention', this.unread > 0);
     toggle.classList.toggle('on', !this.q('chat').hidden);
+    const menu = this.q('menu-toggle');
+    const open = this.root.classList.contains('menu-open');
+    menu.textContent = open ? 'Hide menu' : this.unread ? `Menu (${this.unread} new)` : 'Menu';
+    menu.classList.toggle('attention', !open && this.unread > 0);
   }
 
   renderChat() {

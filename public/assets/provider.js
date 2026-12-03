@@ -17,6 +17,20 @@
   const send = (message) => socket && socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(message));
   const call = new Call({ send, onChange: () => render() });
 
+  // On a phone the waiting room and settings sit in a panel that slides over
+  // the video, opened with this button.
+  function renderSideToggle() {
+    const open = document.body.classList.contains('side-open');
+    const button = $('sideToggle');
+    button.textContent = open ? 'Close' : waiting.length ? `Waiting room (${waiting.length})` : 'Waiting room';
+    button.classList.toggle('attention', !open && waiting.length > 0);
+    button.setAttribute('aria-expanded', String(open));
+  }
+  $('sideToggle').addEventListener('click', () => {
+    document.body.classList.toggle('side-open');
+    renderSideToggle();
+  });
+
   // ------------------------------------------------------------- rendering
   function personRow(name, detail, buttons) {
     const item = document.createElement('li');
@@ -75,6 +89,7 @@
     $('waitingCount').hidden = waiting.length === 0;
     $('waitingCount').textContent = String(waiting.length);
     document.title = waiting.length ? `(${waiting.length} waiting) ${BASE_TITLE}` : BASE_TITLE;
+    renderSideToggle();
 
     const members = [...call.peers.values()];
     $('memberList').replaceChildren(

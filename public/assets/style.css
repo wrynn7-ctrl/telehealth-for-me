@@ -275,7 +275,7 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 .alerts ul { margin: 0 0 8px; padding-left: 1.1em; font-size: 0.875rem; }
 .alerts button { min-height: 40px; border-color: rgba(255, 255, 255, 0.5); color: #fff; }
 .side .fine.warn { color: #ffb4ab; font-weight: 600; }
-#desktopAlerts { margin-top: 4px; }
+#desktopAlerts { margin: 4px 0 8px; }
 
 #phone .card button { margin: 0 8px 8px 0; }
 #phone code { font-size: 1.05rem; font-weight: 600; }
@@ -322,3 +322,60 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 }
 
 .tiles-note { place-self: center; max-width: 28rem; margin: 0; padding: 16px; text-align: center; color: var(--call-muted); }
+
+/* -------------------------------------------------------------- phones */
+/* The video fills the whole screen. The buttons hide behind a "Menu"
+   button, and on the provider page the left panel slides over the video. */
+.menu-toggle, .side-toggle { display: none; }
+
+@media (max-width: 760px), (max-height: 500px) {
+  .in-call { height: 100vh; height: 100dvh; overflow: hidden; }
+  .call { padding: 0; gap: 0; }
+  .tiles { gap: 2px; }
+  .tile, .stage { border-radius: 0; }
+  .tile-label { bottom: auto; top: 8px; }
+  .tile-status { top: 40px; right: auto; left: 8px; }
+  .has-stage .tiles { flex-basis: 96px; grid-auto-columns: 144px; }
+
+  .menu-toggle, .side-toggle {
+    display: block;
+    position: absolute;
+    z-index: 3;
+    min-height: 44px;
+    background: rgba(0, 0, 0, 0.6);
+    border-color: rgba(255, 255, 255, 0.45);
+    color: #fff;
+  }
+  .menu-toggle { left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
+  .menu-toggle.attention, .side-toggle.attention { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+
+  .controls {
+    display: none;
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    z-index: 3;
+    padding: 12px;
+    border-radius: var(--radius);
+    background: rgba(18, 22, 21, 0.94);
+    border: 1px solid var(--call-line);
+  }
+  .menu-open .controls { display: flex; }
+  .controls > button, .controls > select { flex: 1 1 40%; }
+
+  .chat-open { padding-right: 0; }
+  .chat { top: 8px; left: 8px; right: 8px; bottom: 8px; width: auto; max-width: none; z-index: 5; }
+
+  .page-provider { display: block; position: relative; min-height: 0; }
+  .side-toggle { position: fixed; top: 8px; right: 8px; z-index: 7; }
+  .side {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 6;
+    padding-top: 64px;
+    border: 0;
+  }
+  .side-open .side { display: flex; }
+}
