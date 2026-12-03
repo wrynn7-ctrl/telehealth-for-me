@@ -52,7 +52,7 @@ To change the password later, open a terminal in this folder and run `npm run se
 1. At your domain registrar, create an **A record** (for example `visits.yourdomain.com`) pointing to your home or office public IP address. If your internet provider changes your IP from time to time, use your registrar's or router's Dynamic DNS feature to keep it current.
 2. In your router, forward these ports to the host computer:
    - **TCP 80** and **TCP 443** (the web pages; port 80 is needed to issue the HTTPS certificate)
-   - **UDP 3478** (helps browsers find a direct route to each other)
+   - **UDP 3478** (lets browsers connect audio and video, directly or through the built-in relay)
 3. Allow the same three ports through Windows Defender Firewall (Windows usually prompts the first time each program runs; choose "Allow").
 
 ### 3. Turn on HTTPS
@@ -148,11 +148,8 @@ If you refresh the page or briefly lose your connection, clients stay in the ses
 
 ## Good to know
 
-- **Some networks block direct connections.** On a small share of networks (strict corporate or hospital Wi-Fi, some mobile carriers) two browsers cannot reach each other directly and the video stays on "Connecting…". The fix is a TURN relay. If this happens with your clients, run [coturn](https://github.com/coturn/coturn) and add it to `data/config.json`:
-  ```json
-  "turn": { "urls": ["turn:visits.yourdomain.com:3478"], "secret": "your-coturn-static-auth-secret" }
-  ```
-  Relayed media stays encrypted end to end; the relay cannot see or hear it.
+- **Built-in relay.** Many networks, including most mobile data connections, stop two browsers from connecting directly. The server includes a relay on UDP port 3478 that passes the audio and video along in that case. The relay only handles encrypted data and cannot see or hear a visit. It needs the UDP 3478 port forward and firewall rule from the setup steps; without them, calls from outside your network stay on "Connecting…". Relayed calls use this computer's internet connection in both directions.
+- **Hiding internet addresses.** In a direct call, each side's browser can technically see the other's internet address. Setting `"relayOnly": true` in `data/config.json` sends every call through the relay so clients never see each other's addresses.
 - **Group size.** Each person sends their video to every other person, so groups above about 6 need good upload speeds all round.
 - **Phones.** Clients can join from a phone browser. Screen sharing is not available on most phone browsers, so the button is hidden there.
 - **Testing on the host computer itself.** `Telehealth.bat` opens `http://localhost:3000/provider` in your browser for you; `http://localhost:3000/` is the client page. Both work without Caddy for a quick check.
@@ -165,8 +162,10 @@ Stored in `data/config.json` (created by setup). Restart the server after editin
 | --- | --- | --- |
 | `port` | `3000` | Local port Caddy forwards to |
 | `host` | `127.0.0.1` | Keep this so the unencrypted port is never reachable from outside |
-| `stunPort` | `3478` | Built-in STUN server; `0` turns it off |
-| `turn` | `null` | Optional TURN relay (see above) |
+| `stunPort` | `3478` | UDP port of the built-in connection helper (STUN and relay); `0` turns it off |
+| `builtInRelay` | `true` | Built-in relay on the `stunPort`; `false` leaves only STUN |
+| `relayOnly` | `false` | `true` sends every call through the relay |
+| `turn` | `null` | Optional extra TURN relay, e.g. `{ "urls": ["turn:host:3478"], "secret": "..." }` |
 | `providerName` | `Provider` | Name clients see for you |
 | `idleMinutes` | `15` | Idle time before sign-in ends |
 | `maxSessionHours` | `12` | Longest a sign-in can last |

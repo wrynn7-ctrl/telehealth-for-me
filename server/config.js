@@ -14,6 +14,12 @@ const DEFAULTS = {
   stunPort: 3478,
   // Optional TURN relay, e.g. { "urls": ["turn:example.com:3478"], "secret": "..." }
   turn: null,
+  // Built-in relay on the same UDP port, for networks where browsers cannot
+  // connect directly. Set to false to run plain STUN only.
+  builtInRelay: true,
+  // true = always go through the relay, so participants never learn each
+  // other's internet addresses. Uses this computer's bandwidth for every call.
+  relayOnly: false,
   providerName: 'Provider',
   // Sign-in is dropped after this many minutes without a live provider page.
   idleMinutes: 15,

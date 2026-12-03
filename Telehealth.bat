@@ -10,7 +10,7 @@ echo -----------------
 where node >nul 2>nul
 if errorlevel 1 goto :nonode
 
-if exist node_modules\ws if exist node_modules\selfsigned if exist node_modules\qrcode-generator goto :installed
+if exist node_modules\ws if exist node_modules\selfsigned if exist node_modules\qrcode-generator if exist node_modules\node-turn goto :installed
 echo Installing, one time only. This can take a minute...
 call npm install --omit=dev
 if errorlevel 1 goto :failed

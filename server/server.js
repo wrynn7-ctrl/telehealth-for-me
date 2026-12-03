@@ -438,8 +438,19 @@ function pushWaitingList() {
   sendTo(room.provider.ws, { t: 'waiting-list', list });
 }
 
+let builtInRelay = null;
+
+// This computer's address on the local network (for example 192.168.1.50).
+function lanAddress() {
+  const found = Object.values(require('os').networkInterfaces())
+    .flat()
+    .find((entry) => entry && entry.family === 'IPv4' && !entry.internal);
+  return found ? found.address : null;
+}
+
 function iceConfig() {
-  const ice = { stunPort: config.stunPort || 0, turn: null };
+  const ice = { stunPort: config.stunPort || 0, turn: null, relay: null, lanHost: lanAddress(), relayOnly: !!config.relayOnly };
+  if (builtInRelay) ice.relay = { port: config.stunPort, username: builtInRelay.username, credential: builtInRelay.credential };
   const turn = config.turn;
   if (turn && turn.urls && turn.secret) {
     // Short-lived TURN credentials (coturn "use-auth-secret" scheme).
@@ -684,9 +695,41 @@ server.listen(config.port, config.host, () => {
   console.log('Clients must reach it through HTTPS (see README: Caddy setup).');
 });
 
-if (config.stunPort) {
-  stun.start(config.stunPort, (err) => console.error(`STUN server problem on UDP ${config.stunPort}: ${err.message}`));
-  console.log(`STUN server listening on UDP ${config.stunPort}`);
+if (config.stunPort) startRelay();
+
+// The connection helper on UDP 3478. It does two jobs:
+//  - STUN: tells a browser its public address, so two browsers can try to
+//    connect directly.
+//  - TURN: when a direct connection is impossible (most mobile networks, and
+//    this computer talking to its own router), it passes the still-encrypted
+//    audio/video between the two browsers. It cannot see or hear any of it.
+// Only people in the session are given the password for the relay.
+function startRelay() {
+  const address = lanAddress();
+  if (config.builtInRelay === false || !address) {
+    stun.start(config.stunPort, (err) => console.error(`STUN server problem on UDP ${config.stunPort}: ${err.message}`));
+    return console.log(`STUN server listening on UDP ${config.stunPort} (relay off)`);
+  }
+  try {
+    const Turn = require('node-turn');
+    builtInRelay = { username: 'session', credential: crypto.randomBytes(18).toString('base64url') };
+    const relay = new Turn({
+      listeningPort: config.stunPort,
+      relayIps: [address],
+      minPort: 49160,
+      maxPort: 49999,
+      authMech: 'long-term',
+      realm: 'telehealth',
+      credentials: { [builtInRelay.username]: builtInRelay.credential },
+      log: () => {},
+    });
+    relay.start();
+    console.log(`Connection helper (STUN + relay) listening on UDP ${config.stunPort}`);
+  } catch (err) {
+    builtInRelay = null;
+    console.error(`Relay could not start (${err.message}); falling back to STUN only.`);
+    stun.start(config.stunPort, () => {});
+  }
 }
 
 // ------------------------------------------------- local network test mode

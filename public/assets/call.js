@@ -115,10 +115,17 @@ class Call {
   }
 
   setIce(ice) {
+    ice = ice || {};
+    // On the server computer itself the page is opened as "localhost", which
+    // other devices cannot use; talk to the helper on the network address.
+    const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const host = local && ice.lanHost ? ice.lanHost : location.hostname;
     const servers = [];
-    if (ice && ice.stunPort) servers.push({ urls: `stun:${location.hostname}:${ice.stunPort}` });
-    if (ice && ice.turn) servers.push(ice.turn);
+    if (ice.stunPort) servers.push({ urls: `stun:${host}:${ice.stunPort}` });
+    if (ice.relay) servers.push({ urls: `turn:${host}:${ice.relay.port}?transport=udp`, username: ice.relay.username, credential: ice.relay.credential });
+    if (ice.turn) servers.push(ice.turn);
     this.iceServers = servers;
+    this.relayOnly = !!ice.relayOnly;
   }
 
   // Asks for the camera and microphone. Falls back to microphone only, and
@@ -198,7 +205,7 @@ class Call {
   // share never has to renegotiate the connection.
   addPeer(info, initiator) {
     this.removePeer(info.id);
-    const pc = new RTCPeerConnection({ iceServers: this.iceServers });
+    const pc = new RTCPeerConnection({ iceServers: this.iceServers, iceTransportPolicy: this.relayOnly ? 'relay' : 'all' });
     const peer = {
       id: info.id,
       name: info.name,
