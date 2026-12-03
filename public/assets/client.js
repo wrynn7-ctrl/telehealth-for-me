@@ -98,6 +98,11 @@
         finish('Not admitted', 'Your provider was not able to bring you in. Please contact them directly.');
         break;
       case 'removed':
+        if (message.reason === 'connection') {
+          finish('You were disconnected', 'The video connection was lost. Return to the start to rejoin the waiting room.');
+          break;
+        }
+      // falls through
       case 'ended':
         finish('Your visit has ended', 'Thank you. You can close this page.');
         break;

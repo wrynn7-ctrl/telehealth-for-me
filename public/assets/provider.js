@@ -13,6 +13,7 @@
   let stopped = false;
   let lastActivity = Date.now();
   let lastSignature = '';
+  let lastMemberSignature = '';
   let pendingAdmit = null;
   let checkConnection = () => {};
 
@@ -66,12 +67,15 @@
   function render() {
     if (view) view.render();
 
-    // Only rebuild the lists when their content changed, so a button is never
-    // swapped out from under a click.
-    const signature = JSON.stringify([
-      waiting.map((person) => [person.id, waitedFor(person.since)]),
-      [...call.peers.values()].map((peer) => [peer.id, peer.connected]),
-    ]);
+    renderWaitingList();
+    renderMemberList();
+  }
+
+  // Each list is only rebuilt when its own content changed, so a button is
+  // never swapped out from under a tap (for example when someone else's
+  // connection state changes at that moment).
+  function renderWaitingList() {
+    const signature = JSON.stringify(waiting.map((person) => [person.id, waitedFor(person.since)]));
     if (signature === lastSignature) return;
     lastSignature = signature;
 
@@ -105,10 +109,16 @@
     document.title = waiting.length ? `(${waiting.length} waiting) ${BASE_TITLE}` : BASE_TITLE;
     renderSideToggle();
 
+  }
+
+  function renderMemberList() {
+    const signature = JSON.stringify([...call.peers.values()].map((peer) => [peer.id, peer.connected]));
+    if (signature === lastMemberSignature) return;
+    lastMemberSignature = signature;
     const members = [...call.peers.values()];
     $('memberList').replaceChildren(
       ...members.map((peer) =>
-        personRow(peer.name, peer.connected ? 'Connected' : 'Connecting…', [
+        personRow(peer.name, peer.connected ? 'Connected' : 'Not connected yet', [
           ['Remove', '', () => confirm(`Remove ${peer.name} from the session?`) && send({ t: 'remove', id: peer.id })],
         ]),
       ),
@@ -249,6 +259,13 @@
         desktopNotify('Telehealth security alert', message.text);
         chime();
         break;
+      case 'full':
+        // Shown at the top of the panel so it cannot be missed on a phone.
+        pendingAdmit = null;
+        showAlert(message.text, Date.now());
+        lastSignature = '';
+        render();
+        break;
       case 'notice':
         $('notice').textContent = message.text;
         break;
@@ -319,6 +336,17 @@
   for (const type of ['pointerdown', 'keydown', 'pointermove']) {
     window.addEventListener(type, () => (lastActivity = Date.now()), { passive: true });
   }
+  // Someone whose video connection never came up, or has been gone for a
+  // minute (a closed laptop, a phone tab left in the background), is taken
+  // out of the session so they do not use up a place. They can rejoin.
+  const STALE_MS = 60 * 1000;
+  setInterval(() => {
+    if (stopped) return;
+    for (const peer of call.peers.values()) {
+      if (peer.lostAt && Date.now() - peer.lostAt > STALE_MS) send({ t: 'remove', id: peer.id, reason: 'stale' });
+    }
+  }, 5000);
+
   setInterval(() => {
     if (stopped) return;
     if (call.peers.size || waiting.length) lastActivity = Date.now();

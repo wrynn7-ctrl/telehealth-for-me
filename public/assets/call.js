@@ -218,6 +218,7 @@ class Call {
       media: new MediaStream(),
       screen: new MediaStream(),
       connected: false,
+      lostAt: Date.now(),
     };
     this.peers.set(peer.id, peer);
 
@@ -226,6 +227,9 @@ class Call {
     });
     pc.addEventListener('connectionstatechange', () => {
       peer.connected = pc.connectionState === 'connected';
+      // When this person stopped being reachable (null while connected).
+      if (peer.connected) peer.lostAt = null;
+      else if (!peer.lostAt) peer.lostAt = Date.now();
       if (peer.connected) this.applyBitrate(peer);
       if (pc.connectionState === 'failed') {
         if (initiator) pc.restartIce();

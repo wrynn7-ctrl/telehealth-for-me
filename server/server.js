@@ -539,7 +539,9 @@ function handleProviderCommand(ctx, message) {
     case 'admit': {
       const person = room.waiting.get(message.id);
       if (!person) return;
-      if (room.members.size >= MAX_MEMBERS) return sendTo(ctx.ws, { t: 'notice', text: 'The session is full.' });
+      if (room.members.size >= MAX_MEMBERS) {
+        return sendTo(ctx.ws, { t: 'full', text: `The session is full (${MAX_MEMBERS - 1} people plus you). Remove someone under "In session" first.` });
+      }
       room.waiting.delete(person.id);
       const member = { id: person.id, ws: person.ws, name: person.name, role: 'client', state: { audio: true, video: true, screen: false } };
       const peers = [...room.members.values()].map(publicMember);
@@ -564,10 +566,11 @@ function handleProviderCommand(ctx, message) {
     case 'remove': {
       const member = room.members.get(message.id);
       if (!member || member.role === 'provider') return;
-      sendTo(member.ws, { t: 'removed' });
+      const stale = message.reason === 'stale';
+      sendTo(member.ws, { t: 'removed', reason: stale ? 'connection' : 'provider' });
       removeMember(member.id);
       member.ws.close(4000, 'removed');
-      audit('removed', { person: member.id });
+      audit(stale ? 'removed_not_connected' : 'removed', { person: member.id });
       return;
     }
     case 'end':
