@@ -58,14 +58,14 @@ To change the password later, open a terminal in this folder and run `npm run se
 ### 3. Turn on HTTPS
 
 1. Open `Caddyfile` in Notepad and replace `visits.example.com` with your domain.
-2. Open a terminal in this folder and run `caddy run`. Leave it open. Caddy obtains the HTTPS certificate on its own.
+2. Double-click `Telehealth.bat`. It starts Caddy for you in a second, minimized window titled "Telehealth HTTPS - Caddy", and Caddy obtains the HTTPS certificate on its own. (If Caddy is already running, it is left alone.)
 
 ### 4. Use it
 
 - Your page: `https://visits.yourdomain.com/provider`
 - Your clients' link: `https://visits.yourdomain.com/`
 
-Both `Telehealth.bat` and `caddy run` must be running, and the computer must be awake (set Windows to never sleep while plugged in), whenever you see clients.
+Both windows that `Telehealth.bat` opens (the server and Caddy) must stay open, and the computer must be awake (set Windows to never sleep while plugged in), whenever you see clients.
 
 ### Testing from another device on your own network
 

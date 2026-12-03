@@ -21,6 +21,29 @@ call npm run setup
 if errorlevel 1 goto :failed
 :configured
 
+rem ---- Start Caddy (HTTPS) in its own minimized window, if it is set up ----
+if "%TELEHEALTH_LAN%"=="1" goto :caddydone
+set "CADDY="
+if exist "%~dp0caddy.exe" set "CADDY=%~dp0caddy.exe"
+if not defined CADDY for /f "delims=" %%i in ('where caddy 2^>nul') do if not defined CADDY set "CADDY=%%i"
+if not defined CADDY goto :nocaddy
+findstr /c:"visits.example.com" "%~dp0Caddyfile" >nul 2>nul
+if not errorlevel 1 goto :caddyexample
+tasklist /fi "imagename eq caddy.exe" 2>nul | find /i "caddy.exe" >nul
+if not errorlevel 1 goto :caddyrunning
+start "Telehealth HTTPS - Caddy" /min "%CADDY%" run --config "%~dp0Caddyfile"
+echo HTTPS: Caddy started in a second, minimized window. Keep that open too.
+goto :caddydone
+:caddyrunning
+echo HTTPS: Caddy is already running.
+goto :caddydone
+:caddyexample
+echo HTTPS: not started. Put your domain in the Caddyfile first - see the README.
+goto :caddydone
+:nocaddy
+echo HTTPS: not started. caddy.exe was not found in this folder - see the README.
+:caddydone
+
 echo.
 echo Starting. Your provider page will open in your browser in a few seconds:
 echo     http://localhost:3000/provider
