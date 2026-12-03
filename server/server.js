@@ -451,6 +451,22 @@ function pushWaitingList() {
   sendTo(room.provider.ws, { t: 'waiting-list', list });
 }
 
+// The address clients should use: the domain in the Caddyfile (or the
+// publicUrl setting), not whatever address the provider's own browser is on.
+function clientLink() {
+  if (config.publicUrl) return String(config.publicUrl).replace(/\/*$/, '/');
+  try {
+    const caddyfile = fs.readFileSync(path.join(__dirname, '..', 'Caddyfile'), 'utf8');
+    for (const line of caddyfile.split('\n')) {
+      const match = line.match(/^\s*(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\s*(?:,[^{]*)?\{/i);
+      if (match && match[1].toLowerCase() !== 'visits.example.com') return `https://${match[1].toLowerCase()}/`;
+    }
+  } catch {
+    /* no Caddyfile: the page falls back to its own address */
+  }
+  return null;
+}
+
 let builtInRelay = null;
 
 // This computer's address on the local network (for example 192.168.1.50).
@@ -529,7 +545,7 @@ function joinAsProvider(ctx) {
   room.members.set(member.id, member);
   room.provider = member;
   ctx.stage = 'member';
-  sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers, pageIdleMinutes: config.pageIdleMinutes });
+  sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers, pageIdleMinutes: config.pageIdleMinutes, clientLink: clientLink() });
   broadcast({ t: 'peer-joined', peer: publicMember(member) }, member.id);
   pushWaitingList();
 }

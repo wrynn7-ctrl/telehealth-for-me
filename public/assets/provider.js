@@ -220,6 +220,7 @@
     switch (message.t) {
       case 'hello':
         reconnects = 0;
+        if (message.clientLink) $('clientLink').value = message.clientLink;
         if (message.pageIdleMinutes > 0) idleSignOutMs = message.pageIdleMinutes * 60 * 1000;
         call.setIce(message.ice);
         if (!view) view = new CallView($('call'), call, { selfName: message.name });

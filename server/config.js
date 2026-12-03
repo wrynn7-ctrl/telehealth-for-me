@@ -20,6 +20,9 @@ const DEFAULTS = {
   // true = always go through the relay, so participants never learn each
   // other's internet addresses. Uses this computer's bandwidth for every call.
   relayOnly: false,
+  // Address shown as the client link. Leave null to use the domain in the
+  // Caddyfile.
+  publicUrl: null,
   providerName: 'Provider',
   // An open provider page signs itself out after this many minutes with no
   // mouse, keyboard or touch activity, nobody in session and nobody waiting.
