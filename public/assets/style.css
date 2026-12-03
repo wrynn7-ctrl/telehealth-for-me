@@ -320,3 +320,5 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
   .chat-open { padding-right: 12px; }
   .chat { width: auto; left: 12px; }
 }
+
+.tiles-note { place-self: center; max-width: 28rem; margin: 0; padding: 16px; text-align: center; color: var(--call-muted); }

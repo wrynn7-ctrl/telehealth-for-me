@@ -483,7 +483,18 @@ class CallView {
     this.selfName = selfName;
     this.tiles = new Map();
     this.pinned = null; // 'self' or a person's id: whose face is shown large
-    this.hideSelf = false; // hides your own picture from your own screen only
+    // Your own picture is hidden from your own screen unless you choose to
+    // show it; others see you either way. The choice is remembered.
+    this.hideSelf = true;
+    try {
+      this.hideSelf = localStorage.getItem('showSelfView') !== 'yes';
+    } catch {
+      /* storage unavailable: keep the default */
+    }
+    this.emptyNote = document.createElement('p');
+    this.emptyNote.className = 'tiles-note';
+    this.emptyNote.textContent = 'Nobody else is in the session yet. Your own picture is hidden; use "Show my picture" to see it.';
+    root.querySelector('[data-tiles]').append(this.emptyNote);
     this.q = (name) => root.querySelector(`[data-${name}]`);
 
     this.q('mic').addEventListener('click', () => call.setMic(!call.state.audio));
@@ -493,6 +504,11 @@ class CallView {
     share.addEventListener('click', () => (call.state.screen ? call.stopScreen() : call.startScreen()));
     this.q('selfview').addEventListener('click', () => {
       this.hideSelf = !this.hideSelf;
+      try {
+        localStorage.setItem('showSelfView', this.hideSelf ? 'no' : 'yes');
+      } catch {
+        /* not remembered for next time */
+      }
       this.render();
     });
     const quality = this.q('quality');
@@ -685,6 +701,7 @@ class CallView {
     self.tile.classList.toggle('no-video', !call.state.video);
     self.status.textContent = call.state.audio ? '' : 'Muted';
     self.tile.hidden = this.hideSelf;
+    this.emptyNote.hidden = !(this.hideSelf && call.peers.size === 0);
     if (!wanted.has(this.pinned) || (this.pinned === 'self' && this.hideSelf)) this.pinned = null;
 
     // Everyone else.
