@@ -336,10 +336,10 @@
   for (const type of ['pointerdown', 'keydown', 'pointermove']) {
     window.addEventListener(type, () => (lastActivity = Date.now()), { passive: true });
   }
-  // Someone whose video connection never came up, or has been gone for a
-  // minute (a closed laptop, a phone tab left in the background), is taken
+  // Someone whose video connection never came up, or has been gone for five
+  // minutes (a closed laptop, a phone tab left in the background), is taken
   // out of the session so they do not use up a place. They can rejoin.
-  const STALE_MS = 60 * 1000;
+  const STALE_MS = 5 * 60 * 1000;
   setInterval(() => {
     if (stopped) return;
     for (const peer of call.peers.values()) {
