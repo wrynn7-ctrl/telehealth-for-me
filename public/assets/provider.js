@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const { Call, CallView, openSocket } = window.Telehealth;
+  const { Call, CallView, openSocket, watchSocket } = window.Telehealth;
   const $ = (id) => document.getElementById(id);
   const IDLE_SIGN_OUT_MS = 15 * 60 * 1000;
   const BASE_TITLE = document.title;
@@ -13,6 +13,8 @@
   let stopped = false;
   let lastActivity = Date.now();
   let lastSignature = '';
+  let pendingAdmit = null;
+  let checkConnection = () => {};
 
   const send = (message) => socket && socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(message));
   const call = new Call({ send, onChange: () => render() });
@@ -76,10 +78,22 @@
     $('waitingList').replaceChildren(
       ...waiting.map((person) =>
         personRow(person.name, waitedFor(person.since), [
-          ['Admit', 'primary', () => {
+          ['Admit', 'primary', (event) => {
             // A new visit starts with an empty chat on the provider's screen.
             if (call.peers.size === 0) call.clearChat();
+            // Show that the tap registered. If the connection turns out to
+            // be dead, it is rebuilt and the admit is sent again by itself.
+            const button = event.currentTarget;
+            button.disabled = true;
+            button.textContent = 'Admitting…';
+            pendingAdmit = { id: person.id, until: Date.now() + 20000, sentOn: socket };
             send({ t: 'admit', id: person.id });
+            checkConnection();
+            setTimeout(() => {
+              if (!button.isConnected) return;
+              button.disabled = false;
+              button.textContent = 'Admit';
+            }, 8000);
           }],
           ['Turn away', '', () => confirm(`Turn ${person.name} away?`) && send({ t: 'deny', id: person.id })],
         ]),
@@ -204,6 +218,11 @@
       case 'waiting-list': {
         const arrivals = message.list.filter((person) => !knownWaiting.has(person.id));
         waiting = message.list;
+        // Finish an admit that was tapped just before the connection dropped.
+        if (pendingAdmit && Date.now() < pendingAdmit.until && pendingAdmit.sentOn !== socket && waiting.some((person) => person.id === pendingAdmit.id)) {
+          pendingAdmit.sentOn = socket;
+          send({ t: 'admit', id: pendingAdmit.id });
+        }
         knownWaiting = new Set(waiting.map((person) => person.id));
         if (arrivals.length) {
           chime();
@@ -238,22 +257,37 @@
   }
 
   function connect() {
-    socket = openSocket('?role=provider');
-    socket.addEventListener('message', (event) => onMessage(JSON.parse(event.data)));
-    socket.addEventListener('close', (event) => {
-      if (stopped) return;
+    const current = openSocket('?role=provider');
+    socket = current;
+    let handled = false;
+    const lost = (code) => {
+      if (handled || stopped) return;
+      handled = true;
+      watcher.stop();
       call.hangUpAll();
       waiting = [];
       render();
-      if (event.code === 4001) {
+      if (code === 4001) {
         return overlay('Opened in another window', 'The provider page was opened somewhere else, so this one was disconnected.', 'Use this window instead');
       }
       // Signed out, or sign-in no longer valid: the reload shows the sign-in page.
-      if (event.code === 4003 || ++reconnects > 5) return location.reload();
+      if (code === 4003 || ++reconnects > 5) return location.reload();
       $('notice').textContent = 'Connection lost. Reconnecting…';
-      setTimeout(connect, 2000);
+      setTimeout(connect, code === 0 ? 0 : 2000);
+    };
+    current.addEventListener('message', (event) => socket === current && !handled && onMessage(JSON.parse(event.data)));
+    current.addEventListener('close', (event) => lost(event.code));
+    current.addEventListener('open', () => ($('notice').textContent = ''));
+    // A connection the phone dropped silently: close it and reconnect at once.
+    const watcher = watchSocket(current, () => {
+      try {
+        current.close();
+      } catch {
+        /* already gone */
+      }
+      lost(0);
     });
-    socket.addEventListener('open', () => ($('notice').textContent = ''));
+    checkConnection = watcher.check;
   }
 
   // -------------------------------------------------------------- buttons

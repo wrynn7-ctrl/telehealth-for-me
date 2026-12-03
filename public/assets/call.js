@@ -802,4 +802,42 @@ function openSocket(query) {
   return new WebSocket(`${scheme}//${location.host}/ws${query || ''}`);
 }
 
-window.Telehealth = { Call, CallView, openSocket };
+// Phones put a page to sleep when the screen locks or another app is opened,
+// and the connection to the server can die without the page being told. This
+// asks the server "are you there?" regularly and whenever the page comes back
+// to the front, and calls onDead if no answer arrives in time.
+function watchSocket(socket, onDead, waitMs) {
+  let stopped = false;
+  let heard = false;
+  socket.addEventListener('message', () => (heard = true));
+  const check = () => {
+    if (stopped || socket.readyState !== WebSocket.OPEN) return;
+    heard = false;
+    try {
+      socket.send('{"t":"ping"}');
+    } catch {
+      /* treated as no answer below */
+    }
+    setTimeout(() => {
+      if (stopped || heard) return;
+      stop();
+      onDead();
+    }, waitMs || 5000);
+  };
+  const whenVisible = () => document.visibilityState === 'visible' && check();
+  const interval = setInterval(whenVisible, 15000);
+  document.addEventListener('visibilitychange', whenVisible);
+  window.addEventListener('pageshow', check);
+  window.addEventListener('online', check);
+  function stop() {
+    stopped = true;
+    clearInterval(interval);
+    document.removeEventListener('visibilitychange', whenVisible);
+    window.removeEventListener('pageshow', check);
+    window.removeEventListener('online', check);
+  }
+  socket.addEventListener('close', stop);
+  return { check, stop };
+}
+
+window.Telehealth = { Call, CallView, openSocket, watchSocket };

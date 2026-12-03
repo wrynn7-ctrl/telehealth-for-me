@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const { Call, CallView, openSocket } = window.Telehealth;
+  const { Call, CallView, openSocket, watchSocket } = window.Telehealth;
   const $ = (id) => document.getElementById(id);
   const screens = ['join', 'waiting', 'call', 'done'];
   let socket = null;
@@ -61,7 +61,9 @@
     socket = openSocket();
     socket.addEventListener('open', () => socket.send(JSON.stringify({ t: 'knock', name })));
     socket.addEventListener('message', (event) => onMessage(JSON.parse(event.data), name));
-    socket.addEventListener('close', () => finish('You were disconnected', 'The connection was lost. Return to the start to rejoin the waiting room.'));
+    const lost = () => finish('You were disconnected', 'The connection was lost. Return to the start to rejoin the waiting room.');
+    socket.addEventListener('close', lost);
+    watchSocket(socket, lost, 10000);
   });
 
   function onMessage(message, name) {

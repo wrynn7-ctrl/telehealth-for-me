@@ -579,6 +579,9 @@ function handleProviderCommand(ctx, message) {
 
 function handleMessage(ctx, message) {
   if (!message || typeof message.t !== 'string') return;
+  // Pages ask "are you still there?" to notice a connection that a phone
+  // silently dropped while the browser was in the background.
+  if (message.t === 'ping') return sendTo(ctx.ws, { t: 'pong' });
 
   if (ctx.stage === 'new' && ctx.role === 'client') {
     if (message.t !== 'knock') return;
