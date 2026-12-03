@@ -529,7 +529,7 @@ function joinAsProvider(ctx) {
   room.members.set(member.id, member);
   room.provider = member;
   ctx.stage = 'member';
-  sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers });
+  sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers, pageIdleMinutes: config.pageIdleMinutes });
   broadcast({ t: 'peer-joined', peer: publicMember(member) }, member.id);
   pushWaitingList();
 }

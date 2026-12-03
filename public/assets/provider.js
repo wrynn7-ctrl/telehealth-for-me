@@ -2,7 +2,7 @@
 (() => {
   const { Call, CallView, openSocket, watchSocket } = window.Telehealth;
   const $ = (id) => document.getElementById(id);
-  const IDLE_SIGN_OUT_MS = 15 * 60 * 1000;
+  let idleSignOutMs = 60 * 60 * 1000; // the server sends the configured value
   const BASE_TITLE = document.title;
 
   let socket = null;
@@ -220,6 +220,7 @@
     switch (message.t) {
       case 'hello':
         reconnects = 0;
+        if (message.pageIdleMinutes > 0) idleSignOutMs = message.pageIdleMinutes * 60 * 1000;
         call.setIce(message.ice);
         if (!view) view = new CallView($('call'), call, { selfName: message.name });
         for (const peer of message.peers) call.addPeer(peer, true);
@@ -350,7 +351,7 @@
   setInterval(() => {
     if (stopped) return;
     if (call.peers.size || waiting.length) lastActivity = Date.now();
-    else if (Date.now() - lastActivity > IDLE_SIGN_OUT_MS) signOut();
+    else if (Date.now() - lastActivity > idleSignOutMs) signOut();
     render(); // refreshes the "Waiting 3 min" text
   }, 30 * 1000);
 

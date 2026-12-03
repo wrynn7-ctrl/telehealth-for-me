@@ -18,7 +18,7 @@ No software is HIPAA compliant on its own. Compliance depends on how you run it,
 | --- | --- |
 | Encryption in transit | HTTPS for every page; audio/video encrypted browser-to-browser (WebRTC DTLS-SRTP) |
 | Access control | Password-protected provider page; clients can do nothing until you admit them |
-| Automatic logoff | Sign-in ends after 15 idle minutes, and after 12 hours regardless |
+| Automatic logoff | An open provider page signs out after 60 idle minutes (nobody in session or waiting, no activity); a closed page's sign-in ends after 15 minutes; every sign-in ends after 12 hours regardless |
 | Sign-in protection | Password stored only as a salted scrypt hash; optional two-factor codes from an authenticator app; lockout after 5 wrong attempts in 15 minutes |
 | Audit log | `data/audit.log` records sign-ins, failed sign-ins, admissions, removals and session ends, timed in the server computer's time zone |
 | Minimum data | No client accounts, no recordings, no chat history. Client names live in memory only while they are connected and are never written to disk, including the audit log |
@@ -167,7 +167,8 @@ Stored in `data/config.json` (created by setup). Restart the server after editin
 | `relayOnly` | `false` | `true` sends every call through the relay |
 | `turn` | `null` | Optional extra TURN relay, e.g. `{ "urls": ["turn:host:3478"], "secret": "..." }` |
 | `providerName` | `Provider` | Name clients see for you |
-| `idleMinutes` | `15` | Idle time before sign-in ends |
+| `pageIdleMinutes` | `60` | Idle time before an open provider page signs itself out |
+| `idleMinutes` | `15` | How long a sign-in lasts after the provider page is closed |
 | `maxSessionHours` | `12` | Longest a sign-in can last |
 
 ## How it is put together

@@ -21,7 +21,10 @@ const DEFAULTS = {
   // other's internet addresses. Uses this computer's bandwidth for every call.
   relayOnly: false,
   providerName: 'Provider',
-  // Sign-in is dropped after this many minutes without a live provider page.
+  // An open provider page signs itself out after this many minutes with no
+  // mouse, keyboard or touch activity, nobody in session and nobody waiting.
+  pageIdleMinutes: 60,
+  // Once the provider page is closed, the sign-in is dropped after this long.
   idleMinutes: 15,
   // Sign-in never lasts longer than this, whatever happens.
   maxSessionHours: 12,
