@@ -29,8 +29,21 @@ const PROVIDER_GRACE_MS = 60 * 1000;
 // ---------------------------------------------------------------- audit log
 // Records who-did-what for security review. Deliberately holds no client
 // names and no client network addresses.
+// The server computer's own clock time with its offset from UTC, for example
+// "2026-12-03T14:05:09-05:00". The offset keeps entries unambiguous across
+// daylight-saving changes.
+function localTimestamp(date = new Date()) {
+  const pad = (number) => String(Math.trunc(Math.abs(number))).padStart(2, '0');
+  const offset = -date.getTimezoneOffset(); // minutes ahead of UTC
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}` +
+    `${offset < 0 ? '-' : '+'}${pad(offset / 60)}:${pad(offset % 60)}`
+  );
+}
+
 function audit(event, details) {
-  const line = JSON.stringify({ time: new Date().toISOString(), event, ...details }) + '\n';
+  const line = JSON.stringify({ time: localTimestamp(), event, ...details }) + '\n';
   fs.appendFile(AUDIT_FILE, line, { mode: 0o600 }, (err) => {
     if (err) console.error('Could not write audit log:', err.message);
   });

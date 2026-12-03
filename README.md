@@ -20,7 +20,7 @@ No software is HIPAA compliant on its own. Compliance depends on how you run it,
 | Access control | Password-protected provider page; clients can do nothing until you admit them |
 | Automatic logoff | Sign-in ends after 15 idle minutes, and after 12 hours regardless |
 | Sign-in protection | Password stored only as a salted scrypt hash; optional two-factor codes from an authenticator app; lockout after 5 wrong attempts in 15 minutes |
-| Audit log | `data/audit.log` records sign-ins, failed sign-ins, admissions, removals and session ends |
+| Audit log | `data/audit.log` records sign-ins, failed sign-ins, admissions, removals and session ends, timed in the server computer's time zone |
 | Minimum data | No client accounts, no recordings, no chat history. Client names live in memory only while they are connected and are never written to disk, including the audit log |
 | No third parties | No analytics, no outside scripts or fonts, and a built-in STUN server so no outside company is involved in connecting calls |
 
