@@ -403,3 +403,6 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
   .has-stage .tile-pip { top: 8px; right: 8px; }
   .page-provider .has-stage .tile-pip { top: 60px; } /* clear of the Waiting room button */
 }
+
+.tile-pip { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.tile-pip.dragging { cursor: grabbing; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65); }

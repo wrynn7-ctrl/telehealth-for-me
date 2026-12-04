@@ -184,6 +184,7 @@ Stored in `data/config.json` (created by setup). Restart the server after editin
 | `relayOnly` | `false` | `true` sends every call through the relay |
 | `turn` | `null` | Optional extra TURN relay, e.g. `{ "urls": ["turn:host:3478"], "secret": "..." }` |
 | `providerName` | `Provider` | Name clients see for you |
+| `startupUrl` | `null` | Page `Telehealth.bat` opens at start; `null` opens `http://localhost:3000/provider` |
 | `publicUrl` | `null` | Client link shown on the provider page; `null` uses the domain in the `Caddyfile` |
 | `pageIdleMinutes` | `60` | Idle time before an open provider page signs itself out |
 | `idleMinutes` | `15` | How long a sign-in lasts after the provider page is closed |

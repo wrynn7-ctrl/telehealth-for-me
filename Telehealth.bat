@@ -44,13 +44,17 @@ goto :caddydone
 echo HTTPS: not started. caddy.exe was not found in this folder - see the README.
 :caddydone
 
+rem ---- Which page to open in the browser (see "startupUrl" in the README) ----
+set "STARTURL=http://localhost:3000/provider"
+for /f "usebackq delims=" %%u in (`node server\startup-url.js`) do set "STARTURL=%%u"
+
 echo.
 echo Starting. Your provider page will open in your browser in a few seconds:
-echo     http://localhost:3000/provider
+echo     %STARTURL%
 echo.
 echo Keep this window open while you see clients. Close it to stop the server.
 echo.
-start "" /min cmd /c "ping -n 4 127.0.0.1 >nul & explorer http://localhost:3000/provider"
+start "" /min cmd /c "ping -n 4 127.0.0.1 >nul & explorer %STARTURL%"
 node server\server.js
 
 echo.

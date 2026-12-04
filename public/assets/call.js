@@ -517,6 +517,8 @@ const SELF_VIEWS = {
   off: 'My picture: hidden',
 };
 
+const PIP_MARGIN = 8; // gap kept between the small picture and the edges
+
 class CallView {
   // root must contain the markup from call section of the page:
   // [data-stage], [data-stage-video], [data-stage-label], [data-tiles],
@@ -602,7 +604,12 @@ class CallView {
       this.pinned = this.pinned === id ? null : id;
       this.render();
     };
-    tile.addEventListener('click', toggle);
+    tile.addEventListener('click', (event) => {
+      // The click that ends a drag of the small picture is not a click.
+      if (isSelf && this.pipDragged) return void (this.pipDragged = false);
+      toggle(event);
+    });
+    if (isSelf) this.makeDraggable(tile);
     tile.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       event.preventDefault();
@@ -628,6 +635,76 @@ class CallView {
         this.openMenu(true); // make sure the button is seen on a phone
       }
     });
+  }
+
+  // ----------------------------------------- dragging the small self picture
+  // The position is kept as a fraction of the free space, so it stays put in
+  // proportion when the window is resized or the phone is turned.
+  makeDraggable(tile) {
+    this.pipPos = null; // { x, y } from 0 to 1, or null for the default corner
+    try {
+      const saved = JSON.parse(localStorage.getItem('selfViewPosition'));
+      if (saved && saved.x >= 0 && saved.x <= 1 && saved.y >= 0 && saved.y <= 1) this.pipPos = { x: saved.x, y: saved.y };
+    } catch {
+      /* no saved position */
+    }
+    let start = null;
+    tile.addEventListener('pointerdown', (event) => {
+      if (this.selfView !== 'pip' || event.button > 0) return;
+      const box = tile.getBoundingClientRect();
+      start = { x: event.clientX, y: event.clientY, left: box.left, top: box.top, moved: false };
+    });
+    tile.addEventListener('pointermove', (event) => {
+      if (!start) return;
+      const dx = event.clientX - start.x;
+      const dy = event.clientY - start.y;
+      if (!start.moved && Math.hypot(dx, dy) < 6) return; // a tap, not a drag
+      if (!start.moved) {
+        start.moved = true;
+        tile.setPointerCapture(event.pointerId);
+        tile.classList.add('dragging');
+      }
+      const area = this.root.getBoundingClientRect();
+      const freeX = Math.max(1, area.width - tile.offsetWidth - PIP_MARGIN * 2);
+      const freeY = Math.max(1, area.height - tile.offsetHeight - PIP_MARGIN * 2);
+      this.pipPos = {
+        x: Math.min(1, Math.max(0, (start.left + dx - area.left - PIP_MARGIN) / freeX)),
+        y: Math.min(1, Math.max(0, (start.top + dy - area.top - PIP_MARGIN) / freeY)),
+      };
+      this.placePip(tile);
+    });
+    const end = () => {
+      if (!start) return;
+      if (start.moved) {
+        this.pipDragged = true;
+        setTimeout(() => (this.pipDragged = false), 0); // in case no click follows
+        tile.classList.remove('dragging');
+        try {
+          localStorage.setItem('selfViewPosition', JSON.stringify(this.pipPos));
+        } catch {
+          /* not remembered for next time */
+        }
+      }
+      start = null;
+    };
+    tile.addEventListener('pointerup', end);
+    tile.addEventListener('pointercancel', end);
+    window.addEventListener('resize', () => this.placePip(tile));
+  }
+
+  placePip(tile) {
+    const dragged = this.selfView === 'pip' && this.pipPos;
+    if (!dragged) {
+      // Default corner (or not a small picture at all): let the stylesheet decide.
+      for (const side of ['left', 'top', 'right', 'bottom']) tile.style.removeProperty(side);
+      return;
+    }
+    const freeX = Math.max(0, this.root.clientWidth - tile.offsetWidth - PIP_MARGIN * 2);
+    const freeY = Math.max(0, this.root.clientHeight - tile.offsetHeight - PIP_MARGIN * 2);
+    tile.style.left = `${PIP_MARGIN + this.pipPos.x * freeX}px`;
+    tile.style.top = `${PIP_MARGIN + this.pipPos.y * freeY}px`;
+    tile.style.right = 'auto';
+    tile.style.bottom = 'auto';
   }
 
   openMenu(yes) {
@@ -769,6 +846,7 @@ class CallView {
     self.status.textContent = call.state.audio ? '' : 'Muted';
     self.tile.hidden = this.selfView === 'off';
     self.tile.classList.toggle('tile-pip', this.selfView === 'pip');
+    this.placePip(self.tile);
     this.emptyNote.hidden = !(this.selfView !== 'tile' && call.peers.size === 0);
     if (!wanted.has(this.pinned) || (this.pinned === 'self' && this.selfView === 'off')) this.pinned = null;
 
