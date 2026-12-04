@@ -112,13 +112,13 @@
   }
 
   function renderMemberList() {
-    const signature = JSON.stringify([...call.peers.values()].map((peer) => [peer.id, peer.connected]));
+    const signature = JSON.stringify([...call.peers.values()].map((peer) => [peer.id, peer.connected, call.diagnose(peer)]));
     if (signature === lastMemberSignature) return;
     lastMemberSignature = signature;
     const members = [...call.peers.values()];
     $('memberList').replaceChildren(
       ...members.map((peer) =>
-        personRow(peer.name, peer.connected ? 'Connected' : 'Not connected yet', [
+        personRow(peer.name, peer.connected ? 'Connected' : call.diagnose(peer) || 'Not connected yet', [
           ['Remove', '', () => confirm(`Remove ${peer.name} from the session?`) && send({ t: 'remove', id: peer.id })],
         ]),
       ),
@@ -344,6 +344,7 @@
   const STALE_MS = 5 * 60 * 1000;
   setInterval(() => {
     if (stopped) return;
+    renderMemberList(); // shows the reason once someone has failed to connect
     for (const peer of call.peers.values()) {
       if (peer.lostAt && Date.now() - peer.lostAt > STALE_MS) send({ t: 'remove', id: peer.id, reason: 'stale' });
     }

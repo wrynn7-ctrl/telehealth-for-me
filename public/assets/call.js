@@ -16,6 +16,13 @@ const CHAT_TEXT_LIMIT = 4000;
 const CHAT_FILE_LIMIT = 100 * 1024 * 1024;
 const CHAT_CHUNK = 16 * 1024;
 
+// "host" (same network), "srflx" (direct across the internet) or "relay".
+function routeType(candidate) {
+  if (candidate.type) return candidate.type;
+  const match = / typ (\w+)/.exec(candidate.candidate || '');
+  return match ? match[1] : 'unknown';
+}
+
 function formatSize(bytes) {
   if (bytes < 1024) return `${bytes} bytes`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -126,6 +133,7 @@ class Call {
     if (ice.turn) servers.push(ice.turn);
     this.iceServers = servers;
     this.relayOnly = !!ice.relayOnly;
+    this.hasRelay = !!(ice.relay || ice.turn);
   }
 
   // Asks for the camera and microphone. Falls back to microphone only, and
@@ -219,11 +227,15 @@ class Call {
       screen: new MediaStream(),
       connected: false,
       lostAt: Date.now(),
+      myRoutes: new Set(), // kinds of network route this device offered
+      theirRoutes: new Set(), // kinds the other device offered
     };
     this.peers.set(peer.id, peer);
 
     pc.addEventListener('icecandidate', (event) => {
-      if (event.candidate) this.send({ t: 'signal', to: peer.id, data: { ice: event.candidate } });
+      if (!event.candidate) return;
+      peer.myRoutes.add(routeType(event.candidate));
+      this.send({ t: 'signal', to: peer.id, data: { ice: event.candidate } });
     });
     pc.addEventListener('connectionstatechange', () => {
       peer.connected = pc.connectionState === 'connected';
@@ -439,6 +451,7 @@ class Call {
         for (const candidate of peer.pendingIce.splice(0)) await pc.addIceCandidate(candidate);
         this.onChange();
       } else if (data.ice) {
+        peer.theirRoutes.add(routeType(data.ice));
         if (pc.remoteDescription) await pc.addIceCandidate(data.ice);
         else peer.pendingIce.push(data.ice);
       } else if (data.restart && peer.initiator) {
@@ -447,6 +460,21 @@ class Call {
     } catch (err) {
       console.error('Connection problem', err);
     }
+  }
+
+  // Plain-language reason a person is still not connected, worked out from
+  // which kinds of route each device managed to offer. Empty when connected
+  // or when it is too early to tell.
+  diagnose(peer) {
+    if (peer.connected || !peer.lostAt || Date.now() - peer.lostAt < 12000) return '';
+    if (!this.hasRelay) return 'No relay is running on the server, so some networks cannot connect.';
+    const mine = peer.myRoutes.has('relay');
+    const theirs = peer.theirRoutes.has('relay');
+    const fix = 'On the server, UDP port 3478 must be forwarded on the router and allowed in Windows Firewall.';
+    if (!mine && !theirs) return `Neither device could reach the server's relay. ${fix}`;
+    if (!theirs) return `${peer.name}'s device could not reach the server's relay. ${fix}`;
+    if (!mine) return `This device could not reach the server's relay. ${fix}`;
+    return 'Both devices reached the relay but still could not connect. Ask them to reload the page and rejoin.';
   }
 
   setPeerState(id, state) {

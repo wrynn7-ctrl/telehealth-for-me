@@ -756,7 +756,7 @@ function startRelay() {
       authMech: 'long-term',
       realm: 'telehealth',
       credentials: { [builtInRelay.username]: builtInRelay.credential },
-      log: () => {},
+      log: (problem) => console.error(`Relay problem: ${problem}`),
     });
     relay.start();
     console.log(`Connection helper (STUN + relay) listening on UDP ${config.stunPort}`);
