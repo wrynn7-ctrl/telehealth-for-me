@@ -154,6 +154,23 @@ If you refresh the page or briefly lose your connection, clients stay in the ses
 - **Phones.** Clients can join from a phone browser. On a phone the video fills the whole screen and the buttons sit behind a **Menu** button at the bottom; on the provider page the waiting room and settings open from a **Waiting room** button at the top. Screen sharing is not available on most phone browsers, so that button is hidden there.
 - **Testing on the host computer itself.** `Telehealth.bat` opens `http://localhost:3000/provider` in your browser for you; `http://localhost:3000/` is the client page. Both work without Caddy for a quick check.
 
+## Checking your server's security
+
+`tools/security-check.js` tests the outside of your running server: HTTPS and security headers, the HTTP-to-HTTPS redirect, sign-in protections, path traversal, the WebSocket door, and the relay port. Run it from any computer (your own network is ideal) once the server and Caddy are running:
+
+```
+node tools/security-check.js https://telehealth.yourdomain.com
+```
+
+It never needs your password and changes nothing. Two deeper checks are off by default:
+
+- `--lockout` proves the wrong-password lockout fires. It sends 6 bad passwords, which blocks sign-ins **from the computer you run it on** for 15 minutes, so don't run it right before seeing a client from that computer.
+- `--flood` briefly fills the waiting room to show the anonymous-knock limit. Avoid during a real visit.
+
+The relay check uses UDP 3478 by default; pass `--relay-host` / `--relay-port` if yours differ. A `FAIL` on the relay almost always means UDP 3478 isn't forwarded on the router or allowed in Windows Firewall — the usual cause of calls stuck on "Connecting…".
+
+This only sees your server from the outside. It cannot judge the host computer's security (disk encryption, the Windows account, malware) or your password strength; those stay on the checklist above.
+
 ## Settings
 
 Stored in `data/config.json` (created by setup). Restart the server after editing.
