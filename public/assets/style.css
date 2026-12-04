@@ -379,3 +379,27 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
   }
   .side-open .side { display: flex; }
 }
+
+/* ------------------------------------------- self view as a small picture */
+.tile-pip {
+  position: absolute;
+  right: 24px;
+  bottom: 84px;
+  width: 200px;
+  aspect-ratio: 16 / 9;
+  z-index: 2;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.tile-pip .avatar { width: 48px; height: 48px; font-size: 1.25rem; }
+.tile-pip .tile-label { font-size: 0.75rem; bottom: 4px; left: 4px; top: auto; }
+.tile-pip .tile-status { font-size: 0.75rem; top: 4px; right: 4px; left: auto; }
+.chat-open .tile-pip { right: 376px; }
+.has-stage .tile-pip { bottom: auto; top: 24px; }
+@media (max-width: 760px), (max-height: 500px) {
+  .tile-pip { width: 104px; aspect-ratio: 3 / 4; right: 8px; bottom: calc(72px + env(safe-area-inset-bottom)); border-radius: 10px; }
+  .chat-open .tile-pip { right: 8px; }
+  .has-stage .tile-pip { top: 8px; right: 8px; }
+  .page-provider .has-stage .tile-pip { top: 60px; } /* clear of the Waiting room button */
+}

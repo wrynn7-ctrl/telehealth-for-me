@@ -511,6 +511,12 @@ class Call {
   }
 }
 
+const SELF_VIEWS = {
+  pip: 'My picture: small corner',
+  tile: 'My picture: full size',
+  off: 'My picture: hidden',
+};
+
 class CallView {
   // root must contain the markup from call section of the page:
   // [data-stage], [data-stage-video], [data-stage-label], [data-tiles],
@@ -522,17 +528,19 @@ class CallView {
     this.selfName = selfName;
     this.tiles = new Map();
     this.pinned = null; // 'self' or a person's id: whose face is shown large
-    // Your own picture is hidden from your own screen unless you choose to
-    // show it; others see you either way. The choice is remembered.
-    this.hideSelf = true;
+    // How your own picture is shown on your own screen (others see you
+    // either way): 'pip' = small picture in the corner (the default),
+    // 'tile' = a full tile beside everyone else, 'off' = not shown.
+    this.selfView = 'pip';
     try {
-      this.hideSelf = localStorage.getItem('showSelfView') !== 'yes';
+      const saved = localStorage.getItem('selfViewMode');
+      if (SELF_VIEWS[saved]) this.selfView = saved;
     } catch {
       /* storage unavailable: keep the default */
     }
     this.emptyNote = document.createElement('p');
     this.emptyNote.className = 'tiles-note';
-    this.emptyNote.textContent = 'Nobody else is in the session yet. Your own picture is hidden; use "Show my picture" to see it.';
+    this.emptyNote.textContent = 'Nobody else is in the session yet.';
     root.querySelector('[data-tiles]').append(this.emptyNote);
     this.q = (name) => root.querySelector(`[data-${name}]`);
 
@@ -541,10 +549,13 @@ class CallView {
     const share = this.q('share');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) share.hidden = true;
     share.addEventListener('click', () => (call.state.screen ? call.stopScreen() : call.startScreen()));
-    this.q('selfview').addEventListener('click', () => {
-      this.hideSelf = !this.hideSelf;
+    const selfview = this.q('selfview');
+    for (const [value, label] of Object.entries(SELF_VIEWS)) selfview.add(new Option(label, value));
+    selfview.value = this.selfView;
+    selfview.addEventListener('change', () => {
+      this.selfView = selfview.value;
       try {
-        localStorage.setItem('showSelfView', this.hideSelf ? 'no' : 'yes');
+        localStorage.setItem('selfViewMode', this.selfView);
       } catch {
         /* not remembered for next time */
       }
@@ -752,12 +763,14 @@ class CallView {
     // Own label: the size being sent, which is the camera's size capped by
     // the chosen quality.
     const sending = Math.min(self.video.videoHeight, self.video.videoWidth, QUALITY[call.quality].height);
-    self.label.textContent = `${this.selfName} (you)${call.state.video && sending ? ` · ${sending}p` : ''}`;
+    // The small corner picture has room for a short label only.
+    self.label.textContent = `${this.selfView === 'pip' ? 'You' : `${this.selfName} (you)`}${call.state.video && sending ? ` · ${sending}p` : ''}`;
     self.tile.classList.toggle('no-video', !call.state.video);
     self.status.textContent = call.state.audio ? '' : 'Muted';
-    self.tile.hidden = this.hideSelf;
-    this.emptyNote.hidden = !(this.hideSelf && call.peers.size === 0);
-    if (!wanted.has(this.pinned) || (this.pinned === 'self' && this.hideSelf)) this.pinned = null;
+    self.tile.hidden = this.selfView === 'off';
+    self.tile.classList.toggle('tile-pip', this.selfView === 'pip');
+    this.emptyNote.hidden = !(this.selfView !== 'tile' && call.peers.size === 0);
+    if (!wanted.has(this.pinned) || (this.pinned === 'self' && this.selfView === 'off')) this.pinned = null;
 
     // Everyone else.
     let sharer = null;
@@ -821,10 +834,6 @@ class CallView {
     const share = this.q('share');
     share.textContent = call.state.screen ? 'Stop sharing' : 'Share screen';
     share.classList.toggle('on', call.state.screen);
-    const selfview = this.q('selfview');
-    selfview.textContent = this.hideSelf ? 'Show my picture' : 'Hide my picture';
-    selfview.classList.toggle('off', this.hideSelf);
-    selfview.setAttribute('aria-pressed', String(this.hideSelf));
   }
 }
 

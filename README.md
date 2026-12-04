@@ -140,7 +140,7 @@ What to know before turning it on:
 2. When a client opens your link and enters their name, they appear under **Waiting room**. You hear a chime and the browser tab shows the count.
 3. Click **Admit**. Admit more people for a group session.
 4. Use **Share screen** as needed. Clients can share too.
-5. Click anyone's picture (including your own) to show them large; click again to go back. Your own picture is hidden from your own screen by default; others still see you. **Show my picture** brings it back, and the choice is remembered on that device. **Stop camera** is what stops others seeing you.
+5. Click anyone's picture (including your own) to show them large; click again to go back. Your own picture appears as a small picture in the corner by default. The **My picture** menu switches between small corner, full size beside everyone else, and hidden; others see you the same either way, and the choice is remembered on that device. **Stop camera** is what stops others seeing you.
 6. Use the **Quality** menu (Low 480p, Medium 720p, High 1080p) to set the quality of the video you send. Each person sets their own. Lower settings help on slow connections. Each picture's label shows the size actually arriving (for example `Alice · 360p`), so you can see the change take effect within a few seconds. The setting is an upper limit: the browser automatically sends a smaller picture when the connection or computer cannot keep up.
 7. Click **End session for everyone** when done, then **Sign out** at the end of the day.
 
