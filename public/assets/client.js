@@ -82,8 +82,8 @@
         for (const peer of message.peers) call.addPeer(peer, true);
         call.announce();
         break;
-      case 'codec':
-        call.setVideoCodec(message.codec);
+      case 'setting':
+        call.applySetting(message.key, message.value);
         break;
       case 'peer-joined':
         call.addPeer(message.peer, false);

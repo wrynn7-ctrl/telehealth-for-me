@@ -119,6 +119,13 @@
       </select>
       <p class="fine">Applies to everyone in the session straight away, and to future sessions. A device that cannot use the chosen codec falls back to one it shares with the other person.</p>
       <p id="codecInUse" class="fine" role="status"></p>
+
+      <h2 class="settings-head">Sound</h2>
+      <label class="switch"><input type="checkbox" id="noiseSuppression"> Noise suppression</label>
+      <p class="fine">Filters out background noise on everyone's microphone. Turn it off if quiet speech or the ends of sentences are being cut off.</p>
+      <label class="switch"><input type="checkbox" id="echoCancellation"> Echo cancellation</label>
+      <p class="fine">Stops people hearing their own voice come back. Only turn it off when everyone in the session is wearing headphones.</p>
+      <p class="fine">Both apply to everyone in the session straight away, and to future sessions. Voice is always sent at high quality.</p>
       <button id="settingsClose" type="button" class="primary">Close</button>
     </div>
   </div>

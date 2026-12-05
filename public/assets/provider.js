@@ -223,7 +223,7 @@
         if (message.clientLink) $('clientLink').value = message.clientLink;
         if (message.pageIdleMinutes > 0) idleSignOutMs = message.pageIdleMinutes * 60 * 1000;
         call.setIce(message.ice);
-        $('codecSelect').value = call.videoCodec || 'vp9';
+        showSettings();
         if (!view) view = new CallView($('call'), call, { selfName: message.name });
         for (const peer of message.peers) call.addPeer(peer, true);
         call.announce();
@@ -269,10 +269,10 @@
         lastSignature = '';
         render();
         break;
-      case 'codec':
-        call.setVideoCodec(message.codec);
-        $('codecSelect').value = message.codec;
-        setTimeout(showCodecsInUse, 3000);
+      case 'setting':
+        call.applySetting(message.key, message.value);
+        showSettings();
+        if (message.key === 'videoCodec') setTimeout(showCodecsInUse, 3000);
         break;
       case 'notice':
         $('notice').textContent = message.text;
@@ -343,10 +343,18 @@
     showCodecsInUse();
   });
   $('settingsClose').addEventListener('click', () => ($('settings').hidden = true));
+  function showSettings() {
+    $('codecSelect').value = call.settings.videoCodec;
+    $('noiseSuppression').checked = call.settings.noiseSuppression;
+    $('echoCancellation').checked = call.settings.echoCancellation;
+  }
   $('codecSelect').addEventListener('change', () => {
     $('codecInUse').textContent = 'Switching…';
-    send({ t: 'set-codec', codec: $('codecSelect').value });
+    send({ t: 'set', key: 'videoCodec', value: $('codecSelect').value });
   });
+  for (const key of ['noiseSuppression', 'echoCancellation']) {
+    $(key).addEventListener('change', () => send({ t: 'set', key, value: $(key).checked }));
+  }
   $('endSession').addEventListener('click', () => confirm('End the session for everyone?') && send({ t: 'end' }));
   $('overlayButton').addEventListener('click', () => location.reload());
   $('clientLink').value = `${location.origin}/`;

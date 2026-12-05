@@ -421,3 +421,9 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 }
 #settingsButton { margin-right: 8px; }
 .overlay { z-index: 20; } /* above the small self picture and the chat panel */
+
+.settings-head { color: var(--muted); margin-top: 1.25rem; }
+.switch { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; cursor: pointer; }
+.switch input { width: 22px; height: 22px; accent-color: var(--accent); }
+.switch + .fine { margin-top: -4px; }
+#settings .card { max-height: 100%; overflow-y: auto; }

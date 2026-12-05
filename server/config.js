@@ -30,6 +30,9 @@ const DEFAULTS = {
   // 'h264', 'av1' or 'auto' (let the browsers decide). Changed from the
   // Settings button on the provider page.
   videoCodec: 'vp9',
+  // Microphone clean-up applied on everyone's device. Also in Settings.
+  noiseSuppression: true,
+  echoCancellation: true,
   providerName: 'Provider',
   // An open provider page signs itself out after this many minutes with no
   // mouse, keyboard or touch activity, nobody in session and nobody waiting.
@@ -70,4 +73,4 @@ function verifyPassword(password, stored) {
   return crypto.timingSafeEqual(expected, actual);
 }
 
-module.exports = { DATA_DIR, CONFIG_FILE, load, save, hashPassword, verifyPassword };
+module.exports = { DATA_DIR, CONFIG_FILE, DEFAULTS, load, save, hashPassword, verifyPassword };

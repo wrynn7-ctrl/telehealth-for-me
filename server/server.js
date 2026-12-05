@@ -467,10 +467,21 @@ function clientLink() {
   return null;
 }
 
+// Session settings the provider changes from the Settings pop-up. Each has
+// a check for acceptable values; anything else is ignored.
 const VIDEO_CODECS = ['vp9', 'vp8', 'h264', 'av1', 'auto'];
+const SESSION_SETTINGS = {
+  videoCodec: (value) => VIDEO_CODECS.includes(value),
+  noiseSuppression: (value) => typeof value === 'boolean',
+  echoCancellation: (value) => typeof value === 'boolean',
+};
 
-function videoCodec() {
-  return VIDEO_CODECS.includes(config.videoCodec) ? config.videoCodec : 'vp9';
+function sessionSettings() {
+  const out = {};
+  for (const [key, valid] of Object.entries(SESSION_SETTINGS)) {
+    out[key] = valid(config[key]) ? config[key] : configStore.DEFAULTS[key];
+  }
+  return out;
 }
 
 let builtInRelay = null;
@@ -484,7 +495,7 @@ function lanAddress() {
 }
 
 function iceConfig() {
-  const ice = { stunPort: config.stunPort || 0, turn: null, relay: null, lanHost: lanAddress(), relayOnly: !!config.relayOnly, videoCodec: videoCodec() };
+  const ice = { stunPort: config.stunPort || 0, turn: null, relay: null, lanHost: lanAddress(), relayOnly: !!config.relayOnly, settings: sessionSettings() };
   if (builtInRelay) ice.relay = { port: config.stunPort, username: builtInRelay.username, credential: builtInRelay.credential };
   const turn = config.turn;
   if (turn && turn.urls && turn.secret) {
@@ -598,14 +609,16 @@ function handleProviderCommand(ctx, message) {
     case 'end':
       endSession('provider');
       return;
-    case 'set-codec':
+    case 'set': {
       // A provider setting: saved, and applied at once to everyone in session.
-      if (!VIDEO_CODECS.includes(message.codec)) return;
-      config.videoCodec = message.codec;
+      const valid = SESSION_SETTINGS[message.key];
+      if (!valid || !valid(message.value)) return;
+      config[message.key] = message.value;
       configStore.save(config);
-      audit('setting_changed', { setting: 'videoCodec', value: message.codec });
-      broadcast({ t: 'codec', codec: message.codec });
+      audit('setting_changed', { setting: message.key, value: message.value });
+      broadcast({ t: 'setting', key: message.key, value: message.value });
       return;
+    }
     default:
   }
 }

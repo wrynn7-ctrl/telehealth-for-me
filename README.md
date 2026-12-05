@@ -116,6 +116,10 @@ During a session, anyone can click **Chat** to send messages and files.
 The **Settings** button at the bottom of the left panel opens session settings.
 
 - **Video codec** – the video format everyone in a session is asked to use. The default is VP9, which gives a sharper picture than VP8 at the same connection speed. H.264 is easiest on phones; AV1 gives the best quality but needs a recent, fast device. A change applies to everyone in the session immediately and is kept for future sessions. A device that cannot use the chosen codec falls back to one it shares with the other person, and the pop-up shows which codec is really in use for each person.
+- **Noise suppression** – filters background noise on everyone's microphone. On by default. Turn it off if quiet speech or the ends of sentences are being cut off.
+- **Echo cancellation** – stops people hearing their own voice come back. On by default. Only turn it off when everyone in the session is wearing headphones.
+
+The two sound switches apply to everyone in the session immediately (with a split-second gap in sound while each microphone restarts) and are kept for future sessions. Voice is always sent at high quality (up to 64 kbps).
 
 ## Notifications
 
@@ -191,6 +195,8 @@ Stored in `data/config.json` (created by setup). Restart the server after editin
 | `turn` | `null` | Optional extra TURN relay, e.g. `{ "urls": ["turn:host:3478"], "secret": "..." }` |
 | `providerName` | `Provider` | Name clients see for you |
 | `videoCodec` | `vp9` | Preferred video codec (`vp9`, `vp8`, `h264`, `av1`, `auto`); normally changed from the Settings button |
+| `noiseSuppression` | `true` | Microphone noise filtering for everyone; normally changed from the Settings button |
+| `echoCancellation` | `true` | Microphone echo cancellation for everyone; normally changed from the Settings button |
 | `startupUrl` | `null` | Page `Telehealth.bat` opens at start; `null` opens `http://localhost:3000/provider` |
 | `publicUrl` | `null` | Client link shown on the provider page; `null` uses the domain in the `Caddyfile` |
 | `pageIdleMinutes` | `60` | Idle time before an open provider page signs itself out |

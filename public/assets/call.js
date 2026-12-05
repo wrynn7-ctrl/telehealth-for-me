@@ -23,6 +23,23 @@ function routeType(candidate) {
   return match ? match[1] : 'unknown';
 }
 
+// Voice is sent at up to 64 kbps instead of the browser's usual 32 or so:
+// clearer speech for very little extra bandwidth.
+const AUDIO_BITRATE = 64000;
+
+// Adds that rate to the other side's description of its Opus audio, which is
+// how a browser is told how much it may send.
+function fullerVoice(sdp) {
+  const opus = /a=rtpmap:(\d+) opus\/48000/i.exec(sdp || '');
+  if (!opus) return sdp;
+  const line = new RegExp(`a=fmtp:${opus[1]} ([^\\r\\n]*)`);
+  if (!line.test(sdp)) return sdp;
+  return sdp.replace(line, (whole, params) => {
+    const kept = params.split(';').filter((part) => part && !/^\s*maxaveragebitrate=/.test(part));
+    return `a=fmtp:${opus[1]} ${[...kept, `maxaveragebitrate=${AUDIO_BITRATE}`].join(';')}`;
+  });
+}
+
 function formatSize(bytes) {
   if (bytes < 1024) return `${bytes} bytes`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -39,6 +56,8 @@ class Call {
   constructor({ send, onChange }) {
     this.send = send; // (message) => void, sends over the websocket
     this.onChange = onChange || (() => {});
+    // Session settings chosen by the provider (see Settings on their page).
+    this.settings = { videoCodec: 'vp9', noiseSuppression: true, echoCancellation: true };
     this.onChat = () => {}; // set by CallView; called when the chat changes
     this.messages = []; // chat lives only in this page's memory
     this.peers = new Map();
@@ -119,6 +138,73 @@ class Call {
     parameters.encodings[0].maxFramerate = preset.frameRate;
     parameters.encodings[0].scaleResolutionDownBy = Math.max(1, height / preset.height);
     sender.setParameters(parameters).catch(() => {});
+
+    // Voice: allow the fuller-sounding rate.
+    const voice = peer.senders.audio.getParameters();
+    if (voice.encodings && voice.encodings.length) {
+      voice.encodings[0].maxBitrate = AUDIO_BITRATE;
+      peer.senders.audio.setParameters(voice).catch(() => {});
+    }
+  }
+
+  // A setting the provider changed during the session.
+  applySetting(key, value) {
+    this.settings[key] = value;
+    if (key === 'videoCodec') this.setVideoCodec(value);
+    else this.applyAudioProcessing();
+  }
+
+  // Switches the microphone's noise suppression and echo cancellation to
+  // match the session settings. Browsers often cannot change these on a live
+  // microphone, so if a plain change does not take, the microphone is
+  // reopened with the new setting and swapped into every connection.
+  applyAudioProcessing() {
+    this.audioWork = (this.audioWork || Promise.resolve()).then(() => this.matchAudioProcessing()).catch(() => {});
+    return this.audioWork;
+  }
+
+  async matchAudioProcessing() {
+    const track = this.track('audio');
+    if (!track) return;
+    const want = { echoCancellation: this.settings.echoCancellation, noiseSuppression: this.settings.noiseSuppression, autoGainControl: true };
+    const matches = (candidate) => {
+      const now = candidate.getSettings();
+      const echoOn = now.echoCancellation !== false && now.echoCancellation !== 'none';
+      return (now.echoCancellation === undefined || echoOn === want.echoCancellation) && (now.noiseSuppression === undefined || now.noiseSuppression === want.noiseSuppression);
+    };
+    if (matches(track)) return;
+    try {
+      await track.applyConstraints(want);
+    } catch {
+      /* fall through to reopening the microphone */
+    }
+    if (matches(track)) return;
+    // The browser shares one microphone feed between everything that has it
+    // open, so the old feed has to be closed before a new one can use
+    // different processing. That leaves a fraction of a second of silence.
+    const deviceId = track.getSettings().deviceId;
+    const enabled = track.enabled; // stay muted if muted
+    track.stop();
+    this.local.removeTrack(track);
+    const attempts = [{ ...want, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) }, want, true];
+    let fresh = null;
+    for (const audio of attempts) {
+      try {
+        fresh = (await navigator.mediaDevices.getUserMedia({ audio })).getAudioTracks()[0];
+        break;
+      } catch {
+        /* try the next, less specific request */
+      }
+    }
+    if (!fresh) {
+      // The microphone could not be reopened at all: show it as off.
+      this.state.audio = false;
+      return this.announce();
+    }
+    fresh.enabled = enabled;
+    this.local.addTrack(fresh);
+    for (const peer of this.peers.values()) if (peer.senders) peer.senders.audio.replaceTrack(fresh).catch(() => {});
+    this.onChange();
   }
 
   setIce(ice) {
@@ -133,7 +219,11 @@ class Call {
     if (ice.turn) servers.push(ice.turn);
     this.iceServers = servers;
     this.relayOnly = !!ice.relayOnly;
-    if (ice.videoCodec) this.videoCodec = ice.videoCodec;
+    if (ice.settings) {
+      Object.assign(this.settings, ice.settings);
+      this.videoCodec = this.settings.videoCodec;
+      this.applyAudioProcessing();
+    }
     this.hasRelay = !!(ice.relay || ice.turn);
   }
 
@@ -485,7 +575,7 @@ class Call {
       if (data.sdp) {
         if (data.sdp.type === 'offer' && peer.initiator) return;
         if (data.sdp.type === 'answer' && !peer.initiator) return;
-        await pc.setRemoteDescription(data.sdp);
+        await pc.setRemoteDescription({ type: data.sdp.type, sdp: fullerVoice(data.sdp.sdp) });
         if (data.sdp.type === 'offer') {
           if (!peer.senders) {
             const lanes = pc.getTransceivers();
