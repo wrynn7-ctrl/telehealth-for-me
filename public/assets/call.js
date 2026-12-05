@@ -133,6 +133,7 @@ class Call {
     if (ice.turn) servers.push(ice.turn);
     this.iceServers = servers;
     this.relayOnly = !!ice.relayOnly;
+    if (ice.videoCodec) this.videoCodec = ice.videoCodec;
     this.hasRelay = !!(ice.relay || ice.turn);
   }
 
@@ -257,6 +258,7 @@ class Call {
         pc.addTransceiver(this.screenTrack || 'video', { direction: 'sendrecv' }),
       ];
       this.adoptLanes(peer, lanes);
+      this.preferCodec(peer);
       this.adoptChannel(peer, pc.createDataChannel('chat'));
       pc.addEventListener('negotiationneeded', () => this.offer(peer));
     } else {
@@ -405,7 +407,57 @@ class Call {
     peer.incoming = null;
   }
 
+  // ----------------------------------------------------------- video codec
+  // Asks the browser to prefer one video codec for the camera and the shared
+  // screen. Every other codec stays on the list behind it, so a device that
+  // cannot do the preferred one still connects with one both sides share.
+  preferCodec(peer) {
+    if (!peer.lanes || !window.RTCRtpReceiver || !RTCRtpReceiver.getCapabilities) return;
+    const wanted = `video/${this.videoCodec || 'auto'}`;
+    const all = RTCRtpReceiver.getCapabilities('video').codecs;
+    const first = all.filter((codec) => codec.mimeType.toLowerCase() === wanted);
+    const order = first.length ? [...first, ...all.filter((codec) => !first.includes(codec))] : [];
+    for (const lane of [peer.lanes[1], peer.lanes[2]]) {
+      try {
+        lane.setCodecPreferences(order); // an empty list means "browser default"
+      } catch {
+        /* this browser cannot reorder codecs: it keeps its own default */
+      }
+    }
+  }
+
+  // The provider changed the codec during a session: apply it to everyone
+  // and renegotiate the connections this side started.
+  setVideoCodec(codec) {
+    this.videoCodec = codec;
+    for (const peer of this.peers.values()) {
+      this.preferCodec(peer);
+      if (peer.initiator) this.offer(peer);
+    }
+  }
+
+  // Which codec is really being sent to each person, read from the browser.
+  async codecsInUse() {
+    const result = [];
+    for (const peer of this.peers.values()) {
+      let codec = '';
+      try {
+        const stats = await peer.senders.video.getStats();
+        stats.forEach((entry) => {
+          if (entry.type === 'outbound-rtp' && entry.codecId && stats.get(entry.codecId)) {
+            codec = stats.get(entry.codecId).mimeType.replace(/^video\//i, '');
+          }
+        });
+      } catch {
+        /* not connected yet */
+      }
+      result.push({ name: peer.name, codec });
+    }
+    return result;
+  }
+
   adoptLanes(peer, lanes) {
+    peer.lanes = lanes;
     peer.senders = { audio: lanes[0].sender, video: lanes[1].sender, screen: lanes[2].sender };
     peer.media.addTrack(lanes[0].receiver.track);
     peer.media.addTrack(lanes[1].receiver.track);
@@ -445,6 +497,7 @@ class Call {
             }
             this.adoptLanes(peer, lanes);
           }
+          this.preferCodec(peer);
           await pc.setLocalDescription();
           this.send({ t: 'signal', to: peer.id, data: { sdp: pc.localDescription } });
         }

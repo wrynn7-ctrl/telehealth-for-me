@@ -26,6 +26,10 @@ const DEFAULTS = {
   // Page Telehealth.bat opens in the browser at start. Leave null for the
   // provider page on this computer (http://localhost:<port>/provider).
   startupUrl: null,
+  // Video codec everyone in a session is asked to prefer: 'vp9', 'vp8',
+  // 'h264', 'av1' or 'auto' (let the browsers decide). Changed from the
+  // Settings button on the provider page.
+  videoCodec: 'vp9',
   providerName: 'Provider',
   // An open provider page signs itself out after this many minutes with no
   // mouse, keyboard or touch activity, nobody in session and nobody waiting.

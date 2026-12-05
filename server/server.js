@@ -467,6 +467,12 @@ function clientLink() {
   return null;
 }
 
+const VIDEO_CODECS = ['vp9', 'vp8', 'h264', 'av1', 'auto'];
+
+function videoCodec() {
+  return VIDEO_CODECS.includes(config.videoCodec) ? config.videoCodec : 'vp9';
+}
+
 let builtInRelay = null;
 
 // This computer's address on the local network (for example 192.168.1.50).
@@ -478,7 +484,7 @@ function lanAddress() {
 }
 
 function iceConfig() {
-  const ice = { stunPort: config.stunPort || 0, turn: null, relay: null, lanHost: lanAddress(), relayOnly: !!config.relayOnly };
+  const ice = { stunPort: config.stunPort || 0, turn: null, relay: null, lanHost: lanAddress(), relayOnly: !!config.relayOnly, videoCodec: videoCodec() };
   if (builtInRelay) ice.relay = { port: config.stunPort, username: builtInRelay.username, credential: builtInRelay.credential };
   const turn = config.turn;
   if (turn && turn.urls && turn.secret) {
@@ -591,6 +597,14 @@ function handleProviderCommand(ctx, message) {
     }
     case 'end':
       endSession('provider');
+      return;
+    case 'set-codec':
+      // A provider setting: saved, and applied at once to everyone in session.
+      if (!VIDEO_CODECS.includes(message.codec)) return;
+      config.videoCodec = message.codec;
+      configStore.save(config);
+      audit('setting_changed', { setting: 'videoCodec', value: message.codec });
+      broadcast({ t: 'codec', codec: message.codec });
       return;
     default:
   }

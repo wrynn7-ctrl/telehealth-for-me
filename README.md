@@ -111,6 +111,12 @@ During a session, anyone can click **Chat** to send messages and files.
 - Someone who joins partway through does not see earlier messages.
 - If you need a record of what was said or sent, save or copy it during the visit into your own records system.
 
+## Settings on the provider page
+
+The **Settings** button at the bottom of the left panel opens session settings.
+
+- **Video codec** – the video format everyone in a session is asked to use. The default is VP9, which gives a sharper picture than VP8 at the same connection speed. H.264 is easiest on phones; AV1 gives the best quality but needs a recent, fast device. A change applies to everyone in the session immediately and is kept for future sessions. A device that cannot use the chosen codec falls back to one it shares with the other person, and the pop-up shows which codec is really in use for each person.
+
 ## Notifications
 
 - **Someone enters the waiting room:** a chime, a count in the browser tab, and a desktop pop-up. For the pop-up, click **Turn on desktop notifications** on the provider page once and choose Allow. The pop-up never includes the client's name, because Windows keeps notifications in its history.
@@ -184,6 +190,7 @@ Stored in `data/config.json` (created by setup). Restart the server after editin
 | `relayOnly` | `false` | `true` sends every call through the relay |
 | `turn` | `null` | Optional extra TURN relay, e.g. `{ "urls": ["turn:host:3478"], "secret": "..." }` |
 | `providerName` | `Provider` | Name clients see for you |
+| `videoCodec` | `vp9` | Preferred video codec (`vp9`, `vp8`, `h264`, `av1`, `auto`); normally changed from the Settings button |
 | `startupUrl` | `null` | Page `Telehealth.bat` opens at start; `null` opens `http://localhost:3000/provider` |
 | `publicUrl` | `null` | Client link shown on the provider page; `null` uses the domain in the `Caddyfile` |
 | `pageIdleMinutes` | `60` | Idle time before an open provider page signs itself out |

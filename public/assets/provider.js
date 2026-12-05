@@ -223,6 +223,7 @@
         if (message.clientLink) $('clientLink').value = message.clientLink;
         if (message.pageIdleMinutes > 0) idleSignOutMs = message.pageIdleMinutes * 60 * 1000;
         call.setIce(message.ice);
+        $('codecSelect').value = call.videoCodec || 'vp9';
         if (!view) view = new CallView($('call'), call, { selfName: message.name });
         for (const peer of message.peers) call.addPeer(peer, true);
         call.announce();
@@ -267,6 +268,11 @@
         showAlert(message.text, Date.now());
         lastSignature = '';
         render();
+        break;
+      case 'codec':
+        call.setVideoCodec(message.codec);
+        $('codecSelect').value = message.codec;
+        setTimeout(showCodecsInUse, 3000);
         break;
       case 'notice':
         $('notice').textContent = message.text;
@@ -321,6 +327,26 @@
   }
 
   $('signOut').addEventListener('click', signOut);
+
+  // ------------------------------------------------------------- settings
+  // One pop-up for session settings; new settings get a new block inside it.
+  async function showCodecsInUse() {
+    if ($('settings').hidden) return;
+    const inUse = await call.codecsInUse();
+    $('codecInUse').textContent = inUse.length
+      ? 'In use now: ' + inUse.map((entry) => `${entry.name}: ${entry.codec || 'connecting…'}`).join(', ')
+      : 'Nobody is in session, so nothing is being sent yet.';
+  }
+  $('settingsButton').addEventListener('click', () => {
+    $('settings').hidden = false;
+    $('codecSelect').focus();
+    showCodecsInUse();
+  });
+  $('settingsClose').addEventListener('click', () => ($('settings').hidden = true));
+  $('codecSelect').addEventListener('change', () => {
+    $('codecInUse').textContent = 'Switching…';
+    send({ t: 'set-codec', codec: $('codecSelect').value });
+  });
   $('endSession').addEventListener('click', () => confirm('End the session for everyone?') && send({ t: 'end' }));
   $('overlayButton').addEventListener('click', () => location.reload());
   $('clientLink').value = `${location.origin}/`;

@@ -44,6 +44,7 @@
       <button id="phoneButton" type="button" hidden></button>
       <h2>Sign-in activity</h2>
       <p id="activity" class="fine"></p>
+      <button id="settingsButton" type="button">Settings</button>
       <button id="signOut" type="button">Sign out</button>
     </section>
   </aside>
@@ -102,6 +103,23 @@
       <button id="phoneTest" type="button" class="primary">Send test message</button>
       <button id="phoneOff" type="button">Turn off</button>
       <button id="phoneClose" type="button">Close</button>
+    </div>
+  </div>
+
+  <div id="settings" class="overlay" hidden>
+    <div class="card">
+      <h1>Settings</h1>
+      <label for="codecSelect">Video codec</label>
+      <select id="codecSelect">
+        <option value="vp9">VP9 – sharper picture (default)</option>
+        <option value="vp8">VP8 – light on older computers</option>
+        <option value="h264">H.264 – easiest on phones</option>
+        <option value="av1">AV1 – best quality, needs a fast device</option>
+        <option value="auto">Automatic – browsers decide</option>
+      </select>
+      <p class="fine">Applies to everyone in the session straight away, and to future sessions. A device that cannot use the chosen codec falls back to one it shares with the other person.</p>
+      <p id="codecInUse" class="fine" role="status"></p>
+      <button id="settingsClose" type="button" class="primary">Close</button>
     </div>
   </div>
 
