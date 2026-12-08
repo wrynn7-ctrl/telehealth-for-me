@@ -192,6 +192,7 @@ Stored in `data/config.json` (created by setup). Restart the server after editin
 | `stunPort` | `3478` | UDP port of the built-in connection helper (STUN and relay); `0` turns it off |
 | `builtInRelay` | `true` | Built-in relay on the `stunPort`; `false` leaves only STUN |
 | `relayOnly` | `false` | `true` sends every call through the relay |
+| `lanAddress` | `null` | This computer's network address for the relay; `null` detects it. Set it if the server window prints the wrong one (possible with Hyper-V or a VPN) |
 | `turn` | `null` | Optional extra TURN relay, e.g. `{ "urls": ["turn:host:3478"], "secret": "..." }` |
 | `providerName` | `Provider` | Name clients see for you |
 | `videoCodec` | `vp9` | Preferred video codec (`vp9`, `vp8`, `h264`, `av1`, `auto`); normally changed from the Settings button |

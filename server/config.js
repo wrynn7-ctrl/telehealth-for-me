@@ -17,6 +17,9 @@ const DEFAULTS = {
   // Built-in relay on the same UDP port, for networks where browsers cannot
   // connect directly. Set to false to run plain STUN only.
   builtInRelay: true,
+  // This computer's address on your network, e.g. "192.168.1.50". Leave null
+  // to detect it. Set it if the server window shows the wrong address.
+  lanAddress: null,
   // true = always go through the relay, so participants never learn each
   // other's internet addresses. Uses this computer's bandwidth for every call.
   relayOnly: false,

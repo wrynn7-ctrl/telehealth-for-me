@@ -487,11 +487,46 @@ function sessionSettings() {
 let builtInRelay = null;
 
 // This computer's address on the local network (for example 192.168.1.50).
+// A computer can have several network adapters (Hyper-V, VPNs and virtual
+// machines each add one). The right one is the adapter Windows uses to reach
+// the internet, found by asking which address an outgoing connection would
+// leave from; nothing is actually sent. Until that answer arrives, or if it
+// cannot be found, the first real adapter is used. "lanAddress" in
+// config.json overrides both.
+let routedAddress = null;
+
 function lanAddress() {
+  if (config.lanAddress) return config.lanAddress;
+  if (routedAddress) return routedAddress;
   const found = Object.values(require('os').networkInterfaces())
     .flat()
     .find((entry) => entry && entry.family === 'IPv4' && !entry.internal);
   return found ? found.address : null;
+}
+
+function findRoutedAddress() {
+  return new Promise((resolve) => {
+    const probe = require('dgram').createSocket('udp4');
+    const done = () => {
+      try {
+        probe.close();
+      } catch {
+        /* already closed */
+      }
+      resolve();
+    };
+    probe.on('error', done);
+    try {
+      probe.connect(53, '192.0.2.1', () => {
+        const address = probe.address().address;
+        if (address && address !== '0.0.0.0' && !isLoopback(address)) routedAddress = address;
+        done();
+      });
+    } catch {
+      done();
+    }
+    setTimeout(done, 1000).unref();
+  });
 }
 
 function iceConfig() {
@@ -757,7 +792,7 @@ server.listen(config.port, config.host, () => {
   console.log('Clients must reach it through HTTPS (see README: Caddy setup).');
 });
 
-if (config.stunPort) startRelay();
+if (config.stunPort) findRoutedAddress().then(startRelay);
 
 // The connection helper on UDP 3478. It does two jobs:
 //  - STUN: tells a browser its public address, so two browsers can try to
@@ -786,7 +821,7 @@ function startRelay() {
       log: (problem) => console.error(`Relay problem: ${problem}`),
     });
     relay.start();
-    console.log(`Connection helper (STUN + relay) listening on UDP ${config.stunPort}`);
+    console.log(`Connection helper (STUN + relay) listening on UDP ${config.stunPort}, using this computer's address ${address}`);
   } catch (err) {
     builtInRelay = null;
     console.error(`Relay could not start (${err.message}); falling back to STUN only.`);
