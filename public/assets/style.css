@@ -427,3 +427,5 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 .switch input { width: 22px; height: 22px; accent-color: var(--accent); }
 .switch + .fine { margin-top: -4px; }
 #settings .card { max-height: 100%; overflow-y: auto; }
+
+.tile-self.rear video { transform: none; } /* back camera: not mirrored */

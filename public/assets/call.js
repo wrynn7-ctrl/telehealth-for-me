@@ -102,6 +102,83 @@ class Call {
     this.onChange();
   }
 
+  // ------------------------------------------------------- switching camera
+  // How many cameras this device has (a phone's front and back, or two
+  // webcams). The switch button only appears when there is more than one.
+  async cameraCount() {
+    try {
+      return (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'videoinput').length;
+    } catch {
+      return 0;
+    }
+  }
+
+  // True when the camera in use faces away from the person (a phone's back
+  // camera), so their own picture should not be shown mirrored.
+  rearCamera() {
+    const track = this.track('video');
+    return !!track && track.getSettings().facingMode === 'environment';
+  }
+
+  // Switches to the other camera: front/back on a phone, or the next webcam
+  // on a computer. Phones cannot run two cameras at once, so the current one
+  // is closed first; if the other cannot be opened, the first is reopened.
+  switchCamera() {
+    this.cameraWork = (this.cameraWork || Promise.resolve()).then(() => this.openOtherCamera()).catch(() => {});
+    return this.cameraWork;
+  }
+
+  async openOtherCamera() {
+    const old = this.track('video');
+    if (!old) return;
+    const preset = QUALITY[this.quality];
+    const size = { width: { ideal: preset.width }, height: { ideal: preset.height }, frameRate: { ideal: preset.frameRate } };
+    const before = old.getSettings();
+    const enabled = old.enabled; // a stopped camera stays stopped
+
+    // Work out what to ask for before closing anything.
+    const requests = [];
+    if (before.facingMode === 'user' || before.facingMode === 'environment') {
+      const other = before.facingMode === 'user' ? 'environment' : 'user';
+      requests.push({ ...size, facingMode: { exact: other } });
+    }
+    try {
+      const cameras = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'videoinput' && device.deviceId);
+      const index = cameras.findIndex((device) => device.deviceId === before.deviceId);
+      const next = cameras[(index + 1) % cameras.length];
+      if (next && next.deviceId !== before.deviceId) requests.push({ ...size, deviceId: { exact: next.deviceId } });
+    } catch {
+      /* no list: rely on front/back above */
+    }
+    if (!requests.length) return;
+    // Last resort: the camera that was in use.
+    requests.push(before.deviceId ? { ...size, deviceId: { exact: before.deviceId } } : { ...size, facingMode: 'user' });
+
+    old.stop();
+    this.local.removeTrack(old);
+    let fresh = null;
+    for (const video of requests) {
+      try {
+        fresh = (await navigator.mediaDevices.getUserMedia({ video })).getVideoTracks()[0];
+        break;
+      } catch {
+        /* try the next request */
+      }
+    }
+    if (!fresh) {
+      this.state.video = false;
+      return this.announce();
+    }
+    fresh.enabled = enabled;
+    this.local.addTrack(fresh);
+    for (const peer of this.peers.values()) {
+      if (!peer.senders) continue;
+      peer.senders.video.replaceTrack(fresh).catch(() => {});
+      this.applyBitrate(peer);
+    }
+    this.onChange();
+  }
+
   async reopenCamera(old, wanted) {
     const before = old.getSettings();
     let stream;
@@ -691,6 +768,16 @@ class CallView {
 
     this.q('mic').addEventListener('click', () => call.setMic(!call.state.audio));
     this.q('camera').addEventListener('click', () => call.setCamera(!call.state.video));
+    // "Switch camera" only shows on devices with more than one camera.
+    const flip = this.q('flip');
+    const showFlip = async () => (flip.hidden = (await call.cameraCount()) < 2);
+    flip.addEventListener('click', async () => {
+      flip.disabled = true;
+      await call.switchCamera();
+      flip.disabled = false;
+    });
+    showFlip();
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', showFlip);
     const share = this.q('share');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) share.hidden = true;
     share.addEventListener('click', () => (call.state.screen ? call.stopScreen() : call.startScreen()));
@@ -1029,7 +1116,7 @@ class CallView {
       if (source) this.play(stageVideo);
     }
     stageVideo.hidden = !source;
-    stageVideo.classList.toggle('mirror', !sharer && this.pinned === 'self');
+    stageVideo.classList.toggle('mirror', !sharer && this.pinned === 'self' && !call.rearCamera());
     stage.classList.toggle('stage-person', !sharer && !!this.pinned);
     stageLabel.textContent = label;
     stage.hidden = !source && !call.state.screen;
@@ -1052,6 +1139,9 @@ class CallView {
     camera.textContent = call.state.video ? 'Stop camera' : 'Start camera';
     camera.classList.toggle('off', !call.state.video);
     camera.setAttribute('aria-pressed', String(!call.state.video));
+    // A back camera shows the room as it is; only the front one is mirrored.
+    const selfTile = this.tiles.get('self');
+    if (selfTile) selfTile.tile.classList.toggle('rear', call.rearCamera());
     const share = this.q('share');
     share.textContent = call.state.screen ? 'Stop sharing' : 'Share screen';
     share.classList.toggle('on', call.state.screen);
