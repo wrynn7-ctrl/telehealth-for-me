@@ -429,3 +429,17 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 #settings .card { max-height: 100%; overflow-y: auto; }
 
 .tile-self.rear video { transform: none; } /* back camera: not mirrored */
+
+#detailsText {
+  display: block;
+  width: 100%;
+  margin: 8px 0 1rem;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: 0.75rem/1.4 ui-monospace, Consolas, monospace;
+  white-space: pre;
+}
+#detailsShow, #detailsCopy { margin: 0 8px 8px 0; }

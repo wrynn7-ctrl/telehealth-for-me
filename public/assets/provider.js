@@ -343,6 +343,20 @@
     showCodecsInUse();
   });
   $('settingsClose').addEventListener('click', () => ($('settings').hidden = true));
+  $('detailsShow').addEventListener('click', async () => {
+    $('detailsText').value = 'Reading…';
+    $('detailsText').hidden = false;
+    $('detailsCopy').hidden = false;
+    $('detailsText').value = await call.connectionReport();
+  });
+  $('detailsCopy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($('detailsText').value);
+      $('detailsCopy').textContent = 'Copied';
+    } catch {
+      $('detailsText').select();
+    }
+  });
   function showSettings() {
     $('codecSelect').value = call.settings.videoCodec;
     $('noiseSuppression').checked = call.settings.noiseSuppression;

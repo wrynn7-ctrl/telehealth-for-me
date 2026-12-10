@@ -127,6 +127,12 @@
       <label class="switch"><input type="checkbox" id="echoCancellation"> Echo cancellation</label>
       <p class="fine">Stops people hearing their own voice come back. Only turn it off when everyone in the session is wearing headphones.</p>
       <p class="fine">Both apply to everyone in the session straight away, and to future sessions. Voice is always sent at high quality.</p>
+
+      <h2 class="settings-head">Troubleshooting</h2>
+      <p class="fine">If video will not connect, show the details while the problem is happening and send them to whoever is helping you. They contain network addresses but no names.</p>
+      <button id="detailsShow" type="button">Show connection details</button>
+      <button id="detailsCopy" type="button" hidden>Copy</button>
+      <textarea id="detailsText" readonly rows="8" hidden aria-label="Connection details"></textarea>
       <button id="settingsClose" type="button" class="primary">Close</button>
     </div>
   </div>

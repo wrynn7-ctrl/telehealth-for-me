@@ -395,6 +395,7 @@ class Call {
       screen: new MediaStream(),
       connected: false,
       lostAt: Date.now(),
+      iceErrors: [], // problems the browser reported reaching the helper
       myRoutes: new Set(), // kinds of network route this device offered
       theirRoutes: new Set(), // kinds the other device offered
     };
@@ -404,6 +405,9 @@ class Call {
       if (!event.candidate) return;
       peer.myRoutes.add(routeType(event.candidate));
       this.send({ t: 'signal', to: peer.id, data: { ice: event.candidate } });
+    });
+    pc.addEventListener('icecandidateerror', (event) => {
+      if (peer.iceErrors.length < 6) peer.iceErrors.push(`${event.errorCode} ${event.errorText || ''} (${event.url || ''})`.trim());
     });
     pc.addEventListener('connectionstatechange', () => {
       peer.connected = pc.connectionState === 'connected';
@@ -680,6 +684,52 @@ class Call {
     } catch (err) {
       console.error('Connection problem', err);
     }
+  }
+
+  // A technical snapshot of every connection, for troubleshooting. It names
+  // people only as "provider" or "client", never by name.
+  async connectionReport() {
+    const lines = [
+      `time ${new Date().toISOString()}`,
+      `page ${location.protocol}//${location.host}`,
+      `helpers ${JSON.stringify(this.iceServers.map((server) => server.urls))}`,
+      `relayOnly ${!!this.relayOnly}  codec ${this.settings.videoCodec}`,
+    ];
+    if (!this.peers.size) lines.push('nobody else is in the session');
+    for (const peer of this.peers.values()) {
+      const pc = peer.pc;
+      lines.push('');
+      lines.push(`--- ${peer.role}, ${peer.initiator ? 'I called them' : 'they called me'}`);
+      lines.push(`state: connection=${pc.connectionState} ice=${pc.iceConnectionState} gathering=${pc.iceGatheringState} signaling=${pc.signalingState}`);
+      lines.push(`routes offered: mine=[${[...peer.myRoutes]}] theirs=[${[...peer.theirRoutes]}]`);
+      for (const error of peer.iceErrors) lines.push(`helper error: ${error}`);
+      try {
+        const stats = await pc.getStats();
+        const show = (c) => (c ? `${c.candidateType}/${c.protocol}${c.relayProtocol ? '(' + c.relayProtocol + ')' : ''} ${c.address || c.ip || '?'}:${c.port}` : '?');
+        stats.forEach((entry) => {
+          if (entry.type === 'transport') lines.push(`transport: dtls=${entry.dtlsState} ice=${entry.iceState || '?'}`);
+        });
+        stats.forEach((entry) => {
+          if (entry.type === 'local-candidate') lines.push(`mine:   ${show(entry)}`);
+        });
+        stats.forEach((entry) => {
+          if (entry.type === 'remote-candidate') lines.push(`theirs: ${show(entry)}`);
+        });
+        const pairs = [];
+        stats.forEach((entry) => {
+          if (entry.type === 'candidate-pair') pairs.push(entry);
+        });
+        for (const pair of pairs.slice(0, 40)) {
+          lines.push(
+            `pair ${pair.state}${pair.nominated ? ' NOMINATED' : ''}: ${show(stats.get(pair.localCandidateId))} -> ${show(stats.get(pair.remoteCandidateId))}` +
+              ` sent=${pair.requestsSent || 0} answered=${pair.responsesReceived || 0}`,
+          );
+        }
+      } catch (err) {
+        lines.push(`could not read details: ${err.message}`);
+      }
+    }
+    return lines.join('\n');
   }
 
   // Plain-language reason a person is still not connected, worked out from
