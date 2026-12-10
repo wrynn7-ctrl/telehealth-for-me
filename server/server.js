@@ -585,11 +585,41 @@ function findRoutedAddress() {
   });
 }
 
+// The numeric internet address of this server, looked up from its own domain
+// name. Browsers are given it alongside the name, because a VPN or DNS filter
+// on someone's device can stop the browser's video engine looking the name
+// up even though the page itself loaded. Rechecked every few minutes so it
+// follows a dynamic address.
+let publicAddress = null;
+
+async function refreshPublicAddress() {
+  const link = clientLink();
+  if (!link) return;
+  const dns = require('dns').promises;
+  let host;
+  try {
+    host = new URL(link).hostname;
+  } catch {
+    return;
+  }
+  if (/^[\d.]+$/.test(host)) return void (publicAddress = host);
+  try {
+    publicAddress = (await dns.resolve4(host))[0] || publicAddress;
+  } catch {
+    try {
+      publicAddress = (await dns.lookup(host, 4)).address || publicAddress;
+    } catch {
+      /* keep the last known address */
+    }
+  }
+}
+
 // Server-side facts for the provider's "connection details" report.
 function serverDiagnostics() {
   return {
     relay: builtInRelay ? 'on' : 'off',
     relayAddress: lanAddress(),
+    publicAddress,
     addressFromConfig: !!config.lanAddress,
     relaySelfTest: relayCheck,
     port: config.stunPort,
@@ -598,7 +628,7 @@ function serverDiagnostics() {
 }
 
 function iceConfig() {
-  const ice = { stunPort: config.stunPort || 0, turn: null, relay: null, lanHost: lanAddress(), relayOnly: !!config.relayOnly, settings: sessionSettings() };
+  const ice = { stunPort: config.stunPort || 0, turn: null, relay: null, lanHost: lanAddress(), publicHost: publicAddress, relayOnly: !!config.relayOnly, settings: sessionSettings() };
   if (builtInRelay) ice.relay = { port: config.stunPort, username: builtInRelay.username, credential: builtInRelay.credential };
   const turn = config.turn;
   if (turn && turn.urls && turn.secret) {
@@ -861,6 +891,8 @@ server.listen(config.port, config.host, () => {
 });
 
 if (config.stunPort) findRoutedAddress().then(startRelay);
+refreshPublicAddress();
+setInterval(refreshPublicAddress, 5 * 60 * 1000).unref();
 
 // The connection helper on UDP 3478. It does two jobs:
 //  - STUN: tells a browser its public address, so two browsers can try to

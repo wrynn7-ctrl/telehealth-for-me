@@ -289,10 +289,13 @@ class Call {
     // On the server computer itself the page is opened as "localhost", which
     // other devices cannot use; talk to the helper on the network address.
     const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-    const host = local && ice.lanHost ? ice.lanHost : location.hostname;
+    // Elsewhere, use the page's own name and also the server's numeric
+    // address, so the helper is still found when a VPN or DNS filter on this
+    // device stops the browser's video engine looking the name up.
+    const hosts = local && ice.lanHost ? [ice.lanHost] : [...new Set([location.hostname, ice.publicHost].filter(Boolean))];
     const servers = [];
-    if (ice.stunPort) servers.push({ urls: `stun:${host}:${ice.stunPort}` });
-    if (ice.relay) servers.push({ urls: `turn:${host}:${ice.relay.port}?transport=udp`, username: ice.relay.username, credential: ice.relay.credential });
+    if (ice.stunPort) servers.push({ urls: hosts.map((host) => `stun:${host}:${ice.stunPort}`) });
+    if (ice.relay) servers.push({ urls: hosts.map((host) => `turn:${host}:${ice.relay.port}?transport=udp`), username: ice.relay.username, credential: ice.relay.credential });
     if (ice.turn) servers.push(ice.turn);
     this.iceServers = servers;
     this.relayOnly = !!ice.relayOnly;
@@ -741,6 +744,10 @@ class Call {
     const mine = peer.myRoutes.has('relay');
     const theirs = peer.theirRoutes.has('relay');
     const fix = 'On the server, UDP port 3478 must be forwarded on the router and allowed in Windows Firewall.';
+    // The browser itself says when it could not even look the server up.
+    if (!mine && peer.iceErrors.some((error) => /lookup/i.test(error))) {
+      return `This device could not look up the server's address for video. A VPN or DNS filter on this device is the usual cause; try with it off.`;
+    }
     if (!mine && !theirs) return `Neither device could reach the server's relay. ${fix}`;
     if (!theirs) return `${peer.name}'s device could not reach the server's relay. ${fix}`;
     if (!mine) return `This device could not reach the server's relay. ${fix}`;
