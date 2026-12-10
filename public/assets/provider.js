@@ -13,6 +13,7 @@
   let stopped = false;
   let lastActivity = Date.now();
   let lastSignature = '';
+  let serverDiag = null; // what the server reports about its relay
   let lastMemberSignature = '';
   let pendingAdmit = null;
   let checkConnection = () => {};
@@ -221,6 +222,7 @@
       case 'hello':
         reconnects = 0;
         if (message.clientLink) $('clientLink').value = message.clientLink;
+        serverDiag = message.diag || null;
         if (message.pageIdleMinutes > 0) idleSignOutMs = message.pageIdleMinutes * 60 * 1000;
         call.setIce(message.ice);
         showSettings();
@@ -347,7 +349,7 @@
     $('detailsText').value = 'Reading…';
     $('detailsText').hidden = false;
     $('detailsCopy').hidden = false;
-    $('detailsText').value = await call.connectionReport();
+    $('detailsText').value = (await call.connectionReport()) + '\n\nserver: ' + JSON.stringify(serverDiag, null, 1);
   });
   $('detailsCopy').addEventListener('click', async () => {
     try {

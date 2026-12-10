@@ -485,6 +485,35 @@ function sessionSettings() {
 }
 
 let builtInRelay = null;
+let relayCheck = 'not run yet';
+
+// Asks the relay "are you there?" on the address it was given, from this
+// same computer. A failure here means the relay is not answering at all,
+// which no router or firewall setting outside this PC can fix.
+function relaySelfTest(address) {
+  const probe = require('dgram').createSocket('udp4');
+  const request = Buffer.alloc(20);
+  request.writeUInt16BE(0x0001, 0);
+  request.writeUInt32BE(0x2112a442, 4);
+  crypto.randomBytes(12).copy(request, 8);
+  let finished = false;
+  const finish = (result) => {
+    if (finished) return;
+    finished = true;
+    relayCheck = result;
+    try {
+      probe.close();
+    } catch {
+      /* already closed */
+    }
+    if (result === 'ok') console.log('    Relay self-test: OK (it answers on this computer).');
+    else console.error(`    Relay self-test FAILED on ${address}:${config.stunPort} (${result}). Calls that need the relay will not connect.`);
+  };
+  probe.on('message', (reply) => finish(reply.readUInt16BE(0) === 0x0101 ? 'ok' : 'unexpected reply'));
+  probe.on('error', (err) => finish(err.message));
+  probe.send(request, config.stunPort, address, (err) => err && finish(err.message));
+  setTimeout(() => finish('no answer'), 3000).unref();
+}
 
 // This computer's address on the local network (for example 192.168.1.50).
 // A computer can have several network adapters (Hyper-V, VPNs and virtual
@@ -495,24 +524,40 @@ let builtInRelay = null;
 // config.json overrides both.
 let routedAddress = null;
 
-// VPN and virtual-machine adapters are never the right answer: the relay has
-// to sit on the real network adapter, the one the router forwards to.
-const VIRTUAL_ADAPTER = /mullvad|wireguard|^wg|openvpn|nordlynx|proton|tailscale|zerotier|vpn|^tun|^tap|^utun|vethernet|virtualbox|vmware|hyper-v|docker|wsl|loopback/i;
+// Choosing the adapter the relay sits on. It must be the real network
+// adapter, the one the router forwards to:
+//  - never a VPN adapter (Mullvad, WireGuard, ...), even when the VPN owns
+//    the internet route;
+//  - a Hyper-V "vEthernet" adapter only when it is the one carrying the
+//    internet route (Hyper-V moves the PC's real address onto one of those
+//    when an external switch is set up), otherwise it is a private switch.
+const VPN_ADAPTER = /mullvad|wireguard|^wg|openvpn|nordlynx|proton|tailscale|zerotier|vpn|^tun|^tap|^utun/i;
+const VM_ADAPTER = /vethernet|virtualbox|vmware|hyper-v|docker|wsl|host-only|loopback/i;
 
-function lanAddress() {
-  if (config.lanAddress) return config.lanAddress;
+function networkAdapters() {
   const adapters = [];
   for (const [name, entries] of Object.entries(require('os').networkInterfaces())) {
     for (const entry of entries || []) {
-      if (entry.family === 'IPv4' && !entry.internal) adapters.push({ name, address: entry.address });
+      if (entry.family !== 'IPv4' || entry.internal) continue;
+      const kind = VPN_ADAPTER.test(name) ? 'vpn' : VM_ADAPTER.test(name) ? 'virtual' : entry.address.startsWith('169.254.') ? 'unconfigured' : 'real';
+      adapters.push({ name, address: entry.address, kind, route: entry.address === routedAddress });
     }
   }
-  const real = adapters.filter((adapter) => !VIRTUAL_ADAPTER.test(adapter.name));
-  // Best: the adapter the internet route uses, when that is a real one.
-  if (routedAddress && real.some((adapter) => adapter.address === routedAddress)) return routedAddress;
-  if (real.length) return real[0].address;
-  if (routedAddress) return routedAddress;
-  return adapters.length ? adapters[0].address : null;
+  return adapters;
+}
+
+function lanAddress() {
+  if (config.lanAddress) return config.lanAddress;
+  const adapters = networkAdapters();
+  const pick = (test) => (adapters.find(test) || {}).address;
+  return (
+    pick((adapter) => adapter.route && adapter.kind !== 'vpn' && adapter.kind !== 'unconfigured') ||
+    pick((adapter) => adapter.kind === 'real') ||
+    pick((adapter) => adapter.kind === 'virtual') ||
+    routedAddress ||
+    pick(() => true) ||
+    null
+  );
 }
 
 function findRoutedAddress() {
@@ -538,6 +583,18 @@ function findRoutedAddress() {
     }
     setTimeout(done, 1000).unref();
   });
+}
+
+// Server-side facts for the provider's "connection details" report.
+function serverDiagnostics() {
+  return {
+    relay: builtInRelay ? 'on' : 'off',
+    relayAddress: lanAddress(),
+    addressFromConfig: !!config.lanAddress,
+    relaySelfTest: relayCheck,
+    port: config.stunPort,
+    adapters: networkAdapters().map((adapter) => `${adapter.name}=${adapter.address}(${adapter.kind}${adapter.route ? ',route' : ''})`),
+  };
 }
 
 function iceConfig() {
@@ -608,7 +665,7 @@ function joinAsProvider(ctx) {
   room.members.set(member.id, member);
   room.provider = member;
   ctx.stage = 'member';
-  sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers, pageIdleMinutes: config.pageIdleMinutes, clientLink: clientLink() });
+  sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers, pageIdleMinutes: config.pageIdleMinutes, clientLink: clientLink(), diag: serverDiagnostics() });
   broadcast({ t: 'peer-joined', peer: publicMember(member) }, member.id);
   pushWaitingList();
 }
@@ -833,6 +890,12 @@ function startRelay() {
     });
     relay.start();
     console.log(`Connection helper (STUN + relay) listening on UDP ${config.stunPort}, using this computer's address ${address}`);
+    for (const adapter of networkAdapters()) {
+      const note = adapter.address === address ? 'USED' : adapter.kind === 'real' ? 'not used' : `ignored (${adapter.kind})`;
+      console.log(`    network adapter "${adapter.name}" ${adapter.address}${adapter.route ? ' [internet route]' : ''}: ${note}`);
+    }
+    console.log('    If the wrong adapter is used, set "lanAddress" in data/config.json to the right address.');
+    setTimeout(() => relaySelfTest(address), 1500).unref();
   } catch (err) {
     builtInRelay = null;
     console.error(`Relay could not start (${err.message}); falling back to STUN only.`);
