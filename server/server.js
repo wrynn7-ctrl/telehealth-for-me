@@ -495,13 +495,24 @@ let builtInRelay = null;
 // config.json overrides both.
 let routedAddress = null;
 
+// VPN and virtual-machine adapters are never the right answer: the relay has
+// to sit on the real network adapter, the one the router forwards to.
+const VIRTUAL_ADAPTER = /mullvad|wireguard|^wg|openvpn|nordlynx|proton|tailscale|zerotier|vpn|^tun|^tap|^utun|vethernet|virtualbox|vmware|hyper-v|docker|wsl|loopback/i;
+
 function lanAddress() {
   if (config.lanAddress) return config.lanAddress;
+  const adapters = [];
+  for (const [name, entries] of Object.entries(require('os').networkInterfaces())) {
+    for (const entry of entries || []) {
+      if (entry.family === 'IPv4' && !entry.internal) adapters.push({ name, address: entry.address });
+    }
+  }
+  const real = adapters.filter((adapter) => !VIRTUAL_ADAPTER.test(adapter.name));
+  // Best: the adapter the internet route uses, when that is a real one.
+  if (routedAddress && real.some((adapter) => adapter.address === routedAddress)) return routedAddress;
+  if (real.length) return real[0].address;
   if (routedAddress) return routedAddress;
-  const found = Object.values(require('os').networkInterfaces())
-    .flat()
-    .find((entry) => entry && entry.family === 'IPv4' && !entry.internal);
-  return found ? found.address : null;
+  return adapters.length ? adapters[0].address : null;
 }
 
 function findRoutedAddress() {
