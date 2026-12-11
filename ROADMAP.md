@@ -52,22 +52,25 @@ Design note: before someone is admitted there is no browser-to-browser connectio
 - **Recording.** Stored recordings are the single biggest liability in telehealth. Recommend never adding it to the core.
 - **Scheduling, billing, intake forms, notes.** These belong in a practice-management system. At most, a plug-in could link out to one.
 
-## 3. Plug-in system
+## 3. Optional modules
 
-The goal: features one provider wants and another does not can be added without growing the core.
+The goal: extra features live in the project but outside the core app, are written by the project owner, and are **off unless switched on**. A provider who never uses a whiteboard never loads a line of whiteboard code.
 
-- [ ] **Design the plug-in format** (M). A `plugins/` folder; each plug-in is a folder with a small description file, its own script and styles, switched on in Settings.
-- [ ] **Extension points** (L). Places a plug-in can attach to:
+This is not a plug-in marketplace. There is no way to install a module from somewhere else. Someone who wants their own module has to copy (fork) the project and add it to their own copy.
+
+- [ ] **Module layout** (M). A `modules/` folder in the project; each module is its own folder with its script, styles and a short description. The core app does not depend on any of them.
+- [ ] **On/off switches** (S). A list in Settings (and `config.json`) of which modules are on. Everything is off by default. A module that is off is not sent to anyone's browser.
+- [ ] **Attachment points in the core** (L). A small, fixed set of places a module can add to:
   - a button in the call controls
   - a panel beside or over the video
   - a section in the Settings pop-up
   - something on the waiting-room screen
-  - its own messages over the existing encrypted browser-to-browser channel, so plug-in data stays off the server like chat does
-- [ ] **Plug-in settings and on/off switch** (S).
-- [ ] **Safety rules** (M). A plug-in runs inside the session page and can see everything in it. Plug-ins must be served from the provider's own server, never loaded from elsewhere, and the documentation must say plainly: only install ones you trust.
-- [ ] **One example plug-in** (S). Something small, such as the session timer, to prove the format and serve as a template.
+  - its own messages over the existing encrypted browser-to-browser channel, so module data stays off the server like chat does
+- [ ] **Per-module settings** (S).
+- [ ] **Keep modules out of the core's way** (M). The core must work identically with every module off, and a broken module must not be able to stop a session from connecting.
+- [ ] **First module as the template** (S). Something small, such as the session timer, to prove the layout before building larger ones.
 
-### Plug-in ideas (for others to build or adopt)
+### Module ideas
 - [ ] Whiteboard / shared drawing
 - [ ] Background blur or virtual background (hides a home office)
 - [ ] Shared document or worksheet viewer (PDF both sides can see)
