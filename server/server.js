@@ -420,8 +420,6 @@ function handleRequest(req, res) {
     }
     if (url.pathname === '/api/2fa') return handleTwoFactor(req, res, 'status');
     if (url.pathname === '/api/activity') return handleActivity(req, res);
-    // What the check-in page needs before anyone has signed in or joined.
-    if (url.pathname === '/api/checkin') return sendJson(res, 200, { consent: consentNotice() });
     if (url.pathname === '/api/phone') return handlePhone(req, res, 'status');
     if (url.pathname.startsWith('/assets/')) return sendFile(res, url.pathname);
     return send(res, 404, 'Not found', { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -675,25 +673,6 @@ const WAIT_PER_MINUTE = 6; // per waiting person
 const WAIT_CLIENT_TOTAL = 30; // per waiting person, per visit to the waiting room
 let lastWaitingPush = 0;
 
-// Like cleanText, but keeps line breaks, for longer wording such as the
-// consent notice.
-function cleanBlock(value, max) {
-  if (typeof value !== 'string') return '';
-  return value
-    .replace(/\r\n?/g, '\n')
-    .replace(/[^\S\n]+/g, ' ')
-    .replace(/[\p{Cf}\p{Zl}\p{Zp}]/gu, '')
-    .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, '')
-    .replace(/ *\n */g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-    .slice(0, max);
-}
-
-function consentNotice() {
-  return cleanBlock(typeof config.consentNotice === 'string' ? config.consentNotice : '', 3000);
-}
-
 function cleanText(value, max) {
   if (typeof value !== 'string') return '';
   return value
@@ -772,7 +751,7 @@ function joinAsProvider(ctx) {
   room.members.set(member.id, member);
   room.provider = member;
   ctx.stage = 'member';
-  sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers, pageIdleMinutes: config.pageIdleMinutes, clientLink: clientLink(), diag: serverDiagnostics(), waitingMessage: waitingMessage(), waitingHeading: waitingHeading(), consentNotice: consentNotice() });
+  sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers, pageIdleMinutes: config.pageIdleMinutes, clientLink: clientLink(), diag: serverDiagnostics(), waitingMessage: waitingMessage(), waitingHeading: waitingHeading() });
   broadcast({ t: 'peer-joined', peer: publicMember(member) }, member.id);
   pushWaitingList();
 }
@@ -838,15 +817,6 @@ function handleProviderCommand(ctx, message) {
       sendTo(ctx.ws, { t: 'waiting-message', text: config.waitingMessage });
       return;
     }
-    case 'set-consent': {
-      // The consent notice shown at check-in (empty = no consent step).
-      if (typeof message.text !== 'string') return;
-      config.consentNotice = cleanBlock(message.text, 3000);
-      configStore.save(config);
-      audit('setting_changed', { setting: 'consentNotice', value: config.consentNotice ? 'on' : 'off' });
-      sendTo(ctx.ws, { t: 'consent-notice', text: config.consentNotice });
-      return;
-    }
     case 'set-waiting-heading': {
       // The heading at the top of the client's waiting room. People already
       // waiting see the change straight away.
@@ -882,10 +852,6 @@ function handleMessage(ctx, message) {
     if (message.t !== 'knock') return;
     const name = cleanName(message.name);
     if (!name) return sendTo(ctx.ws, { t: 'error', text: 'Please enter your name.' });
-    // The consent step is enforced here too, not only on the page.
-    if (consentNotice() && message.consent !== true) {
-      return sendTo(ctx.ws, { t: 'error', text: 'Please agree to the consent notice to continue.' });
-    }
     if (room.waiting.size >= MAX_WAITING) {
       sendTo(ctx.ws, { t: 'error', text: 'The waiting room is full. Please try again in a few minutes.' });
       return ctx.ws.close(4004, 'waiting room full');
@@ -894,7 +860,7 @@ function handleMessage(ctx, message) {
     room.waiting.set(ctx.id, { id: ctx.id, ws: ctx.ws, name, since: Date.now(), ctx, thread: [], sent: [] });
     sendTo(ctx.ws, waitingNotice(ctx));
     pushWaitingList();
-    audit('entered_waiting_room', consentNotice() ? { person: ctx.id, consent: 'agreed' } : { person: ctx.id });
+    audit('entered_waiting_room', { person: ctx.id });
     phoneNotify('Telehealth', 'Someone is in your waiting room.', 'high');
     return;
   }

@@ -270,28 +270,10 @@
     return window.RTCPeerConnection && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
   }
 
-  // The provider's consent notice, if they use one. It has to be agreed to
-  // before the waiting room, and the server checks that as well.
-  fetch('/api/checkin')
-    .then((response) => (response.ok ? response.json() : {}))
-    .then((info) => {
-      if (!info.consent) return;
-      $('consentText').textContent = info.consent;
-      $('consentAgree').required = true;
-      $('consentBox').hidden = false;
-    })
-    .catch(() => {});
-
   $('joinForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = $('name').value.trim();
     if (!name) return;
-    if ($('consentAgree').required && !$('consentAgree').checked) {
-      $('joinError').textContent = 'Please tick the box to agree to the consent notice.';
-      $('joinError').hidden = false;
-      return;
-    }
-    $('joinError').hidden = true;
     if (!window.isSecureContext) {
       // Browsers only allow the camera and microphone on https:// pages.
       $('joinError').textContent = 'This page was opened without a secure connection, so the camera and microphone are blocked. Please use the https:// link from your provider.';
@@ -328,7 +310,7 @@
     renderWaitControls();
 
     socket = openSocket();
-    socket.addEventListener('open', () => socket.send(JSON.stringify({ t: 'knock', name, consent: $('consentAgree').checked })));
+    socket.addEventListener('open', () => socket.send(JSON.stringify({ t: 'knock', name })));
     socket.addEventListener('message', (event) => onMessage(JSON.parse(event.data), name));
     const lost = () => finish('You were disconnected', 'The connection was lost. Return to the start to rejoin the waiting room.');
     socket.addEventListener('close', lost);
