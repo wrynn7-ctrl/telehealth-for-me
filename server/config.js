@@ -41,6 +41,19 @@ const DEFAULTS = {
   waitingMessage: 'I will be with you in about 5 minutes. Thank you for your patience.',
   // Heading clients see at the top of the waiting room. Also in Settings.
   waitingHeading: 'Welcome to the Copper Beech Counseling waiting room.',
+  // Consent notice clients must agree to before entering the waiting room.
+  // Edited in Settings; an empty notice turns the step off. The wording is
+  // the provider's responsibility: check it against your own state and
+  // licensing-board requirements.
+  consentNotice: [
+    'By joining this telehealth visit, I understand and agree that:',
+    '',
+    '- This visit takes place by live video and audio over the internet. It is not recorded.',
+    '- Technology can fail. If we are disconnected, my provider will try to reconnect or will contact me by phone.',
+    '- I am in a private place where I can speak freely, and I will tell my provider if that changes.',
+    '- Telehealth has limits compared with meeting in person, and my provider may recommend an in-person visit.',
+    '- In an emergency I will call 911 or go to the nearest emergency room.',
+  ].join('\n'),
   providerName: 'Provider',
   // An open provider page signs itself out after this many minutes with no
   // mouse, keyboard or touch activity, nobody in session and nobody waiting.

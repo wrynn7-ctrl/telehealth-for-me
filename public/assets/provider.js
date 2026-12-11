@@ -385,6 +385,7 @@
         if (message.clientLink) $('clientLink').value = message.clientLink;
         serverDiag = message.diag || null;
         $('waitHeading').value = message.waitingHeading || '';
+        $('consentEdit').value = message.consentNotice || '';
         quickMessage = message.waitingMessage || '';
         $('quickMessage').value = quickMessage;
         if (message.pageIdleMinutes > 0) idleSignOutMs = message.pageIdleMinutes * 60 * 1000;
@@ -448,6 +449,10 @@
         call.applySetting(message.key, message.value);
         showSettings();
         if (message.key === 'videoCodec') setTimeout(showCodecsInUse, 3000);
+        break;
+      case 'consent-notice':
+        $('consentEdit').value = message.text;
+        $('consentSaved').textContent = message.text ? 'Saved.' : 'Saved. The consent step is off.';
         break;
       case 'waiting-heading':
         $('waitHeading').value = message.text;
@@ -541,6 +546,10 @@
     } catch {
       $('detailsText').select();
     }
+  });
+  $('consentSave').addEventListener('click', () => {
+    $('consentSaved').textContent = '';
+    send({ t: 'set-consent', text: $('consentEdit').value });
   });
   $('waitHeadingSave').addEventListener('click', () => {
     $('waitHeadingSaved').textContent = '';

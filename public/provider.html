@@ -135,6 +135,12 @@
       <button id="waitHeadingSave" type="button">Save heading</button>
       <span id="waitHeadingSaved" class="fine" role="status"></span>
 
+      <label for="consentEdit">Consent notice at check-in</label>
+      <textarea id="consentEdit" rows="8" maxlength="3000" aria-describedby="consentHelp"></textarea>
+      <p id="consentHelp" class="fine">Clients must tick "I agree" under this before they can enter the waiting room. Leave it empty to turn the step off. The wording is yours to set: check it against your state and licensing-board requirements.</p>
+      <button id="consentSave" type="button">Save consent notice</button>
+      <span id="consentSaved" class="fine" role="status"></span>
+
       <label for="quickMessage">One-tap message</label>
       <input id="quickMessage" type="text" maxlength="200" autocomplete="off" aria-describedby="quickHelp">
       <p id="quickHelp" class="fine">Appears as a button in each waiting-room chat, so you can send it with one tap. Leave it empty for no button.</p>

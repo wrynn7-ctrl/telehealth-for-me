@@ -547,3 +547,12 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 .test-row[data-state="problem"] .test-mark { background: var(--danger); color: #fff; }
 .test-row[data-state="problem"] p { color: var(--danger); }
 #micLevel { display: block; width: 100%; height: 10px; accent-color: var(--accent); }
+
+/* -------------------------------------------------------- consent notice */
+#consentBox { margin-top: 0.75rem; }
+#consentBox h2 { color: var(--muted); margin-bottom: 6px; }
+.consent-text { max-height: 220px; overflow-y: auto; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 0.9375rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.consent-agree { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 8px 0 0; cursor: pointer; }
+.consent-agree input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }
+#consentEdit { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.875rem; }
+#consentSave { margin: 0 8px 12px 0; }

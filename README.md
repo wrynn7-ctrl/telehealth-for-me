@@ -100,6 +100,14 @@ Good to know:
 - The codes depend on the clock. Keep Windows set to automatic time.
 - **Lost your phone?** On the server computer, open a terminal in this folder, run `npm run setup -- --disable-2fa`, restart `Telehealth.bat`, sign in with your password and set it up again.
 
+## Consent notice at check-in
+
+Before entering the waiting room, clients see a consent notice and must tick **I have read this and I agree**. Without the tick they cannot enter; the server enforces this as well as the page.
+
+- **Wording:** edit it under **Settings → Waiting room → Consent notice at check-in**. Line breaks are kept. A starting text is provided, but the wording is yours to set: check it against your state and licensing-board requirements.
+- **Turning it off:** save an empty notice.
+- **Record:** each entry to the waiting room is written to `data/audit.log` with the time and `consent: agreed`. The log does not hold client names, so it shows that everyone who entered agreed, not who they were. Keep your own note in the client's record if you need consent tied to a named person.
+
 ## What clients can do while waiting
 
 Under their camera preview, clients have four buttons:
