@@ -206,6 +206,7 @@ Stored in `data/config.json` (created by setup). Restart the server after editin
 | `lanAddress` | `null` | This computer's network address for the relay; `null` detects it. Set it if the server window prints the wrong one (possible with Hyper-V or a VPN) |
 | `turn` | `null` | Optional extra TURN relay, e.g. `{ "urls": ["turn:host:3478"], "secret": "..." }` |
 | `providerName` | `Provider` | Name clients see for you |
+| `trustedProxies` | `[]` | Addresses of other computers running Caddy in front of this server (only for setups where Caddy is on a different machine) |
 | `videoCodec` | `vp9` | Preferred video codec (`vp9`, `vp8`, `h264`, `av1`, `auto`); normally changed from the Settings button |
 | `noiseSuppression` | `true` | Microphone noise filtering for everyone; normally changed from the Settings button |
 | `echoCancellation` | `true` | Microphone echo cancellation for everyone; normally changed from the Settings button |

@@ -104,8 +104,17 @@ function isLoopback(address) {
 function clientIp(req) {
   const remote = req.socket.remoteAddress || '';
   const forwarded = req.headers['x-forwarded-for'];
-  if (isLoopback(remote) && forwarded) return String(forwarded).split(',').pop().trim();
+  if (forwarded && (isLoopback(remote) || trustedProxy(remote))) return String(forwarded).split(',').pop().trim();
   return remote;
+}
+
+// Caddy normally runs on this same computer. When it runs on another one
+// (for example a test server in a VM behind the main server's Caddy), that
+// computer's address is listed in "trustedProxies" so visitors are still
+// told apart for lockouts and limits.
+function trustedProxy(remote) {
+  const list = Array.isArray(config.trustedProxies) ? config.trustedProxies : [];
+  return list.includes(remote) || list.includes(remote.replace(/^::ffff:/, ''));
 }
 
 function sameOrigin(req) {

@@ -43,6 +43,9 @@ const DEFAULTS = {
     "I'm running about 5 minutes late. Thank you for your patience.",
     'Please check that your camera and microphone are working.',
   ],
+  // Addresses of other computers allowed to act as this server's HTTPS front
+  // door (Caddy). Leave empty when Caddy runs on this computer.
+  trustedProxies: [],
   providerName: 'Provider',
   // An open provider page signs itself out after this many minutes with no
   // mouse, keyboard or touch activity, nobody in session and nobody waiting.
