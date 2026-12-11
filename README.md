@@ -100,6 +100,19 @@ Good to know:
 - The codes depend on the clock. Keep Windows set to automatic time.
 - **Lost your phone?** On the server computer, open a terminal in this folder, run `npm run setup -- --disable-2fa`, restart `Telehealth.bat`, sign in with your password and set it up again.
 
+## What clients can do while waiting
+
+Under their camera preview, clients have four buttons:
+
+- **Mute**, **Stop camera** and **Switch camera** work exactly as they do in a session, and whatever they choose carries in with them. Someone who mutes while waiting is still muted when admitted.
+- **Test devices** opens a short check:
+  - **Camera:** confirms a picture is being produced.
+  - **Microphone:** a level bar that moves as they speak, and a tick once sound is picked up.
+  - **Speakers:** plays three notes and asks whether they heard them.
+  - **Connection:** checks that their network can reach your server's connection helper. A failure here is the same thing that leaves a call stuck on "Connecting…", so it warns them before the visit starts.
+
+The test runs entirely on the client's device. Nothing is recorded, and you are not sent the results.
+
 ## Waiting room heading
 
 Clients see "Welcome to the Copper Beech Counseling waiting room." at the top of the waiting room. Change the wording under **Settings → Waiting room → Heading clients see**.

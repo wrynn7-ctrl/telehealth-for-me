@@ -851,58 +851,7 @@ class CallView {
     this.q('camera').addEventListener('click', () => call.setCamera(!call.state.video));
     // "Switch camera" only shows on devices with more than one camera. It
     // opens a list of the cameras to pick from.
-    const flip = this.q('flip');
-    const showFlip = async () => (flip.hidden = (await call.cameraCount()) < 2);
-    const menu = document.createElement('div');
-    menu.className = 'camera-menu';
-    menu.hidden = true;
-    menu.setAttribute('role', 'menu');
-    menu.setAttribute('aria-label', 'Choose a camera');
-    root.append(menu);
-    const closeMenu = () => {
-      menu.hidden = true;
-      flip.setAttribute('aria-expanded', 'false');
-    };
-    flip.setAttribute('aria-haspopup', 'menu');
-    flip.setAttribute('aria-expanded', 'false');
-    flip.addEventListener('click', async () => {
-      if (!menu.hidden) return closeMenu();
-      const cameras = await call.cameraList();
-      const title = document.createElement('div');
-      title.className = 'camera-menu-title';
-      title.textContent = 'Choose a camera';
-      menu.replaceChildren(title);
-      for (const camera of cameras) {
-        const item = document.createElement('button');
-        item.type = 'button';
-        item.setAttribute('role', 'menuitemradio');
-        item.setAttribute('aria-checked', String(camera.current));
-        item.className = camera.current ? 'current' : '';
-        item.textContent = camera.label;
-        item.addEventListener('click', async () => {
-          closeMenu();
-          flip.disabled = true;
-          await call.switchCamera(camera.deviceId);
-          flip.disabled = false;
-        });
-        menu.append(item);
-      }
-      menu.hidden = false;
-      flip.setAttribute('aria-expanded', 'true');
-      const first = menu.querySelector('button.current') || menu.querySelector('button');
-      if (first) first.focus();
-    });
-    document.addEventListener('pointerdown', (event) => {
-      if (!menu.hidden && !menu.contains(event.target) && event.target !== flip) closeMenu();
-    });
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !menu.hidden) {
-        closeMenu();
-        flip.focus();
-      }
-    });
-    showFlip();
-    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', showFlip);
+    attachCameraMenu({ button: this.q('flip'), container: root, call });
     const share = this.q('share');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) share.hidden = true;
     share.addEventListener('click', () => (call.state.screen ? call.stopScreen() : call.startScreen()));
@@ -1273,6 +1222,63 @@ class CallView {
   }
 }
 
+// The "Switch camera" button and its list of cameras. Used in the session
+// and in the client's waiting room. The button stays hidden on devices with
+// only one camera.
+function attachCameraMenu({ button, container, call }) {
+  const showButton = async () => (button.hidden = (await call.cameraCount()) < 2);
+  const menu = document.createElement('div');
+  menu.className = 'camera-menu';
+  menu.hidden = true;
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', 'Choose a camera');
+  container.append(menu);
+  const closeMenu = () => {
+    menu.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
+  };
+  button.setAttribute('aria-haspopup', 'menu');
+  button.setAttribute('aria-expanded', 'false');
+  button.addEventListener('click', async () => {
+    if (!menu.hidden) return closeMenu();
+    const cameras = await call.cameraList();
+    const title = document.createElement('div');
+    title.className = 'camera-menu-title';
+    title.textContent = 'Choose a camera';
+    menu.replaceChildren(title);
+    for (const camera of cameras) {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.setAttribute('role', 'menuitemradio');
+      item.setAttribute('aria-checked', String(camera.current));
+      item.className = camera.current ? 'current' : '';
+      item.textContent = camera.label;
+      item.addEventListener('click', async () => {
+        closeMenu();
+        button.disabled = true;
+        await call.switchCamera(camera.deviceId);
+        button.disabled = false;
+      });
+      menu.append(item);
+    }
+    menu.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+    const first = menu.querySelector('button.current') || menu.querySelector('button');
+    if (first) first.focus();
+  });
+  document.addEventListener('pointerdown', (event) => {
+    if (!menu.hidden && !menu.contains(event.target) && event.target !== button) closeMenu();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !menu.hidden) {
+      closeMenu();
+      button.focus();
+    }
+  });
+  showButton();
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', showButton);
+}
+
 // Opens the websocket to the server on the same address as the page.
 function openSocket(query) {
   const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -1317,4 +1323,4 @@ function watchSocket(socket, onDead, waitMs) {
   return { check, stop };
 }
 
-window.Telehealth = { Call, CallView, openSocket, watchSocket };
+window.Telehealth = { Call, CallView, openSocket, watchSocket, attachCameraMenu };

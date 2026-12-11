@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const { Call, CallView, openSocket, watchSocket } = window.Telehealth;
+  const { Call, CallView, openSocket, watchSocket, attachCameraMenu } = window.Telehealth;
   const $ = (id) => document.getElementById(id);
   const screens = ['join', 'waiting', 'call', 'done'];
   let socket = null;
@@ -21,6 +21,7 @@
     $('preview').srcObject = null;
     $('waitMessages').replaceChildren();
     $('waitMessages').hidden = true;
+    closeDeviceTest();
     document.title = BASE_TITLE;
     $('doneTitle').textContent = title;
     $('doneText').textContent = text;
@@ -78,6 +79,193 @@
     $('waitNote').textContent = 'Only your provider sees these messages. They are not saved.';
   });
 
+  // ------------------------------------------------ waiting room controls
+  // Mute, Stop camera and Switch camera work exactly as they do in the
+  // session, and whatever is chosen here carries into the session.
+  let cameraMenuReady = false;
+  let testInfo = null; // where the connection helper is, from the server
+
+  function renderWaitControls() {
+    if (!call) return;
+    const mic = $('waitMic');
+    mic.disabled = !call.track('audio');
+    mic.textContent = call.state.audio ? 'Mute' : 'Unmute';
+    mic.classList.toggle('off', !call.state.audio);
+    mic.setAttribute('aria-pressed', String(!call.state.audio));
+    const camera = $('waitCamera');
+    camera.disabled = !call.track('video');
+    camera.textContent = call.state.video ? 'Stop camera' : 'Start camera';
+    camera.classList.toggle('off', !call.state.video);
+    camera.setAttribute('aria-pressed', String(!call.state.video));
+    // A back camera is shown as it is; only the front one is mirrored.
+    $('preview').classList.toggle('rear', call.rearCamera());
+    $('preview').classList.toggle('stopped', !call.state.video);
+    if (!$('deviceTest').hidden) renderDeviceTest();
+  }
+  $('waitMic').addEventListener('click', () => call && call.setMic(!call.state.audio));
+  $('waitCamera').addEventListener('click', () => call && call.setCamera(!call.state.video));
+
+  // ----------------------------------------------------------- device test
+  // Checks camera, microphone, speakers and the connection before the visit.
+  // Everything stays on this device; nothing is recorded or sent anywhere.
+  let meter = null; // { audio, timer } while the microphone level is shown
+  let heardVoice = false;
+  let speaker = 'untested'; // 'untested' | 'asked' | 'ok' | 'problem'
+  let connection = 'untested'; // 'untested' | 'checking' | 'ok' | 'problem' | 'skipped'
+
+  function setRow(id, state, text) {
+    const row = $(id);
+    row.dataset.state = state; // 'ok' | 'problem' | 'wait'
+    row.querySelector('.test-mark').textContent = state === 'ok' ? '✓' : state === 'problem' ? '!' : '…';
+    row.querySelector('p').textContent = text;
+  }
+
+  function renderDeviceTest() {
+    if (!call) return;
+    // Camera
+    const video = call.track('video');
+    if (!video) setRow('testCamera', 'problem', 'No camera was found, or this page was not allowed to use it. You can still join with sound only.');
+    else if (!call.state.video) setRow('testCamera', 'wait', 'Your camera is stopped. Press Start camera to test it.');
+    else if (video.readyState !== 'live' || video.muted) setRow('testCamera', 'problem', 'The camera is not sending a picture. Another app may be using it.');
+    else setRow('testCamera', 'ok', 'Your camera is working. Check the picture above.');
+    // Microphone
+    const audio = call.track('audio');
+    $('micLevel').hidden = !audio || !call.state.audio;
+    if (!audio) setRow('testMic', 'problem', 'No microphone was found, or this page was not allowed to use it.');
+    else if (!call.state.audio) setRow('testMic', 'wait', 'You are muted. Press Unmute to test your microphone.');
+    else if (heardVoice) setRow('testMic', 'ok', 'Your microphone is picking up sound.');
+    else setRow('testMic', 'wait', 'Say a few words. The bar should move as you speak.');
+    // Speakers
+    if (speaker === 'ok') setRow('testSpeaker', 'ok', 'Your speakers are working.');
+    else if (speaker === 'problem') setRow('testSpeaker', 'problem', 'Check that the volume is up and the right speakers or headphones are selected, then try again.');
+    else setRow('testSpeaker', 'wait', 'Play the sound to check that you can hear.');
+    // Connection
+    if (connection === 'ok') setRow('testConnection', 'ok', 'Your network can reach the video service.');
+    else if (connection === 'problem') setRow('testConnection', 'problem', 'Your network may be blocking video calls. If the visit does not connect, try another network (such as mobile data) or turn off any VPN.');
+    else if (connection === 'skipped') setRow('testConnection', 'wait', 'The connection could not be checked from here.');
+    else setRow('testConnection', 'wait', 'Checking…');
+  }
+
+  function startMeter() {
+    stopMeter();
+    const track = call && call.track('audio');
+    if (!track) return;
+    try {
+      const audio = new AudioContext();
+      const analyser = audio.createAnalyser();
+      analyser.fftSize = 512;
+      audio.createMediaStreamSource(new MediaStream([track])).connect(analyser);
+      const samples = new Uint8Array(analyser.fftSize);
+      const timer = setInterval(() => {
+        analyser.getByteTimeDomainData(samples);
+        let peak = 0;
+        for (const sample of samples) peak = Math.max(peak, Math.abs(sample - 128));
+        const level = Math.min(100, Math.round((peak / 128) * 250));
+        $('micLevel').value = call.state.audio ? level : 0;
+        if (call.state.audio && level > 12 && !heardVoice) {
+          heardVoice = true;
+          renderDeviceTest();
+        }
+      }, 100);
+      meter = { audio, timer };
+    } catch {
+      /* the level bar just stays empty */
+    }
+  }
+
+  function stopMeter() {
+    if (!meter) return;
+    clearInterval(meter.timer);
+    meter.audio.close().catch(() => {});
+    meter = null;
+  }
+
+  // Can this network reach the connection helper? Asks it for this device's
+  // public address, the same first step a real call takes.
+  async function checkConnection() {
+    if (!testInfo || !testInfo.stunPort || !window.RTCPeerConnection) return 'skipped';
+    const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const hosts = local ? [testInfo.lanHost].filter(Boolean) : [...new Set([location.hostname, testInfo.publicHost].filter(Boolean))];
+    if (!hosts.length) return 'skipped';
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: hosts.map((host) => `stun:${host}:${testInfo.stunPort}`) }] });
+    try {
+      const reached = new Promise((resolve) => {
+        pc.addEventListener('icecandidate', (event) => {
+          if (event.candidate && / typ srflx/.test(event.candidate.candidate)) resolve('ok');
+          if (!event.candidate) resolve('problem'); // finished without reaching it
+        });
+        setTimeout(() => resolve('problem'), 8000);
+      });
+      pc.createDataChannel('test');
+      await pc.setLocalDescription(await pc.createOffer());
+      return await reached;
+    } catch {
+      return 'skipped';
+    } finally {
+      pc.close();
+    }
+  }
+
+  function closeDeviceTest() {
+    stopMeter();
+    $('deviceTest').hidden = true;
+    $('waitTest').textContent = 'Test devices';
+    $('waitTest').setAttribute('aria-expanded', 'false');
+  }
+
+  $('waitTest').addEventListener('click', async () => {
+    if (!$('deviceTest').hidden) return closeDeviceTest();
+    $('deviceTest').hidden = false;
+    $('waitTest').textContent = 'Close test';
+    $('waitTest').setAttribute('aria-expanded', 'true');
+    heardVoice = false;
+    speaker = 'untested';
+    $('speakerAsk').hidden = true;
+    startMeter();
+    renderDeviceTest();
+    if (connection !== 'ok') {
+      connection = 'checking';
+      renderDeviceTest();
+      connection = await checkConnection();
+      renderDeviceTest();
+    }
+  });
+
+  $('speakerPlay').addEventListener('click', () => {
+    try {
+      const audio = new AudioContext();
+      const volume = audio.createGain();
+      volume.connect(audio.destination);
+      // Three rising notes, easy to recognise.
+      [523, 659, 784].forEach((frequency, index) => {
+        const tone = audio.createOscillator();
+        const start = audio.currentTime + index * 0.3;
+        tone.frequency.value = frequency;
+        tone.connect(volume);
+        volume.gain.setValueAtTime(0.25, start);
+        volume.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+        tone.start(start);
+        tone.stop(start + 0.28);
+      });
+      setTimeout(() => audio.close().catch(() => {}), 1500);
+    } catch {
+      /* asked below either way */
+    }
+    speaker = 'asked';
+    $('speakerAsk').hidden = false;
+    renderDeviceTest();
+  });
+  $('speakerYes').addEventListener('click', () => {
+    speaker = 'ok';
+    $('speakerAsk').hidden = true;
+    renderDeviceTest();
+  });
+  $('speakerNo').addEventListener('click', () => {
+    speaker = 'problem';
+    $('speakerAsk').hidden = true;
+    renderDeviceTest();
+  });
+
   function supported() {
     return window.RTCPeerConnection && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
   }
@@ -102,7 +290,10 @@
 
     call = new Call({
       send: (message) => socket && socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(message)),
-      onChange: () => view && view.render(),
+      onChange: () => {
+        if (view) view.render();
+        renderWaitControls();
+      },
     });
     const stream = await call.startMedia();
     $('preview').srcObject = stream;
@@ -111,6 +302,12 @@
       : call.state.audio
         ? 'No camera found. You will join with sound only.'
         : 'No camera or microphone available. You will be able to watch and listen only.';
+
+    if (!cameraMenuReady) {
+      cameraMenuReady = true;
+      attachCameraMenu({ button: $('waitFlip'), container: $('waitCameraSlot'), call: { cameraCount: () => call.cameraCount(), cameraList: () => call.cameraList(), switchCamera: (id) => call.switchCamera(id) } });
+    }
+    renderWaitControls();
 
     socket = openSocket();
     socket.addEventListener('open', () => socket.send(JSON.stringify({ t: 'knock', name })));
@@ -124,6 +321,7 @@
     switch (message.t) {
       case 'waiting':
         if (message.heading) $('waitingHeading').textContent = message.heading;
+        testInfo = message.test || null;
         show('waiting');
         break;
       case 'wait-msg':
@@ -137,6 +335,7 @@
         break;
       case 'admitted':
         call.setIce(message.ice);
+        closeDeviceTest();
         view = new CallView($('call'), call, { selfName: name });
         $('preview').srcObject = null;
         show('call');

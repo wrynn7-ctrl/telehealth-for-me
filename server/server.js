@@ -688,6 +688,17 @@ function addWaitingMessage(person, entry) {
   sendTo(person.ws, { t: 'wait-msg', from: entry.from, text: entry.text, time: entry.time });
 }
 
+// What someone is told on entering the waiting room: the heading, and where
+// the connection helper is so their device test can check it can be reached.
+// No relay password is included; that is only given on admission.
+function waitingNotice(ctx) {
+  return {
+    t: 'waiting',
+    heading: waitingHeading(),
+    test: { stunPort: config.stunPort || 0, publicHost: publicAddress, lanHost: ctx && ctx.onHost ? lanAddress() : null },
+  };
+}
+
 function waitingHeading() {
   return cleanText(typeof config.waitingHeading === 'string' ? config.waitingHeading : '', 120) || 'You are in the waiting room';
 }
@@ -720,7 +731,7 @@ function removeMember(id) {
     room.graceTimer = setTimeout(() => {
       if (room.provider) return;
       endSession('provider_absent');
-      for (const person of room.waiting.values()) sendTo(person.ws, { t: 'waiting', heading: waitingHeading() });
+      for (const person of room.waiting.values()) sendTo(person.ws, waitingNotice(person.ctx));
     }, PROVIDER_GRACE_MS);
   }
 }
@@ -813,7 +824,7 @@ function handleProviderCommand(ctx, message) {
       config.waitingHeading = cleanText(message.text, 120);
       configStore.save(config);
       audit('setting_changed', { setting: 'waitingHeading' });
-      for (const person of room.waiting.values()) sendTo(person.ws, { t: 'waiting', heading: waitingHeading() });
+      for (const person of room.waiting.values()) sendTo(person.ws, waitingNotice(person.ctx));
       sendTo(ctx.ws, { t: 'waiting-heading', text: waitingHeading() });
       return;
     }
@@ -847,7 +858,7 @@ function handleMessage(ctx, message) {
     }
     ctx.stage = 'waiting';
     room.waiting.set(ctx.id, { id: ctx.id, ws: ctx.ws, name, since: Date.now(), ctx, thread: [], sent: [] });
-    sendTo(ctx.ws, { t: 'waiting', heading: waitingHeading() });
+    sendTo(ctx.ws, waitingNotice(ctx));
     pushWaitingList();
     audit('entered_waiting_room', { person: ctx.id });
     phoneNotify('Telehealth', 'Someone is in your waiting room.', 'high');
@@ -920,7 +931,7 @@ function handleUpgrade(req, socket, head) {
 
   wss.handleUpgrade(req, socket, head, (ws) => {
     socketsPerIp.set(ip, (socketsPerIp.get(ip) || 0) + 1);
-    const ctx = { id: crypto.randomBytes(9).toString('base64url'), ws, role, sid, ip, stage: 'new', alive: true, messages: 0 };
+    const ctx = { id: crypto.randomBytes(9).toString('base64url'), ws, role, sid, ip, stage: 'new', alive: true, messages: 0, onHost: isHostComputer(req) };
     ws.ctx = ctx;
 
     ws.on('pong', () => (ctx.alive = true));

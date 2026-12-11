@@ -27,6 +27,35 @@
       <video id="preview" autoplay playsinline muted></video>
       <p id="previewNote" class="fine"></p>
     </div>
+    <div class="wait-controls">
+      <button type="button" id="waitMic">Mute</button>
+      <button type="button" id="waitCamera">Stop camera</button>
+      <button type="button" id="waitFlip" hidden>Switch camera</button>
+      <button type="button" id="waitTest">Test devices</button>
+    </div>
+    <div id="waitCameraSlot" class="wait-menu-slot"></div>
+    <section id="deviceTest" class="device-test" hidden aria-label="Device test">
+      <h2>Check your devices</h2>
+      <div class="test-row" id="testCamera">
+        <span class="test-mark" aria-hidden="true"></span>
+        <div><strong>Camera</strong><p class="fine"></p></div>
+      </div>
+      <div class="test-row" id="testMic">
+        <span class="test-mark" aria-hidden="true"></span>
+        <div><strong>Microphone</strong><p class="fine"></p><progress id="micLevel" max="100" value="0" aria-label="Microphone level"></progress></div>
+      </div>
+      <div class="test-row" id="testSpeaker">
+        <span class="test-mark" aria-hidden="true"></span>
+        <div><strong>Speakers</strong><p class="fine"></p>
+          <button type="button" id="speakerPlay">Play test sound</button>
+          <span id="speakerAsk" hidden>Did you hear it? <button type="button" id="speakerYes">Yes</button> <button type="button" id="speakerNo">No</button></span>
+        </div>
+      </div>
+      <div class="test-row" id="testConnection">
+        <span class="test-mark" aria-hidden="true"></span>
+        <div><strong>Connection</strong><p class="fine"></p></div>
+      </div>
+    </section>
     <div class="wait-chat">
       <ul id="waitMessages" class="wait-thread" aria-live="polite" hidden></ul>
       <form id="waitForm">
