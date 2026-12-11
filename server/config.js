@@ -36,16 +36,9 @@ const DEFAULTS = {
   // Microphone clean-up applied on everyone's device. Also in Settings.
   noiseSuppression: true,
   echoCancellation: true,
-  // One-tap messages the provider can send to people in the waiting room.
+  // The one-tap message the provider can send to people in the waiting room.
   // Edited from the Settings button on the provider page.
-  waitingMessages: [
-    "I'll be with you shortly.",
-    "I'm running about 5 minutes late. Thank you for your patience.",
-    'Please check that your camera and microphone are working.',
-  ],
-  // Addresses of other computers allowed to act as this server's HTTPS front
-  // door (Caddy). Leave empty when Caddy runs on this computer.
-  trustedProxies: [],
+  waitingMessage: 'I will be with you in about 5 minutes. Thank you for your patience.',
   providerName: 'Provider',
   // An open provider page signs itself out after this many minutes with no
   // mouse, keyboard or touch activity, nobody in session and nobody waiting.

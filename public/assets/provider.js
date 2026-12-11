@@ -15,7 +15,7 @@
   let lastSignature = '';
   const waitUi = new Map(); // per waiting person: is the conversation open, and the unsent draft
   const waitSeen = new Map(); // per waiting person: how many of their messages have been read
-  let quickMessages = []; // the provider's one-tap messages
+  let quickMessage = ''; // the provider's one-tap waiting-room message
   let serverDiag = null; // what the server reports about its relay
   let lastMemberSignature = '';
   let pendingAdmit = null;
@@ -86,7 +86,7 @@
     const signature = JSON.stringify([
       waiting.map((person) => [person.id, waitedFor(person.since), person.thread.length, !!(waitUi.get(person.id) || {}).open, unread(person)]),
       !!(waitUi.get('all') || {}).open,
-      quickMessages,
+      quickMessage,
     ]);
     if (signature === lastSignature) return;
     lastSignature = signature;
@@ -110,7 +110,15 @@
       renderWaitingList();
     });
     all.replaceChildren(allButton);
-    if (allUi.open) all.append(composer('all', 'Message to everyone waiting'));
+    if (allUi.open) {
+      const panel = document.createElement('div');
+      panel.className = 'wait-panel';
+      const heading = document.createElement('div');
+      heading.className = 'wait-panel-head';
+      heading.textContent = 'Message to everyone waiting';
+      panel.append(heading, composer('all', 'Message to everyone waiting'));
+      all.append(panel);
+    }
 
     if (typingIn) {
       const again = document.querySelector(`[data-wait-input="${CSS.escape(typingIn)}"]`);
@@ -177,17 +185,16 @@
       input.value = '';
     });
     box.append(form);
-    if (quickMessages.length) {
-      const quick = document.createElement('div');
+    if (quickMessage) {
+      const quick = document.createElement('button');
+      quick.type = 'button';
       quick.className = 'wait-quick';
-      for (const text of quickMessages) {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.textContent = text;
-        chip.title = 'Send this message';
-        chip.addEventListener('click', () => sendWaiting(id, text));
-        quick.append(chip);
-      }
+      quick.title = 'Send this message now';
+      const tag = document.createElement('span');
+      tag.textContent = 'Send: ';
+      quick.append(tag, quickMessage);
+      quick.setAttribute('aria-label', `Send: ${quickMessage}`);
+      quick.addEventListener('click', () => sendWaiting(id, quickMessage));
       box.append(quick);
     }
     return box;
@@ -214,13 +221,30 @@
           button.textContent = 'Admit';
         }, 8000);
       }],
-      [ui.open ? 'Close messages' : fresh > 0 ? `Message (${fresh} new)` : 'Message', fresh > 0 && !ui.open ? 'attention' : '', () => {
-        ui.open = !ui.open;
-        renderWaitingList();
-      }],
       ['Turn away', '', () => confirm(`Turn ${person.name} away?`) && send({ t: 'deny', id: person.id })],
     ]);
+    // Chat sits on its own line under Admit / Turn away.
+    const chatButton = document.createElement('button');
+    chatButton.type = 'button';
+    chatButton.className = 'wait-chat-toggle' + (fresh > 0 && !ui.open ? ' attention' : '');
+    chatButton.textContent = ui.open ? 'Close chat' : fresh > 0 ? `Chat (${fresh} new)` : 'Chat';
+    chatButton.setAttribute('aria-label', `${chatButton.textContent} with ${person.name}`);
+    chatButton.setAttribute('aria-expanded', String(ui.open));
+    chatButton.addEventListener('click', () => {
+      ui.open = !ui.open;
+      renderWaitingList();
+    });
+    row.append(chatButton);
     if (ui.open) {
+      // The conversation is boxed off so it reads as separate from the
+      // Admit / Turn away buttons above it.
+      const panel = document.createElement('div');
+      panel.className = 'wait-panel';
+      const heading = document.createElement('div');
+      heading.className = 'wait-panel-head';
+      heading.textContent = `Chat with ${person.name}`;
+      panel.append(heading);
+      row.append(panel);
       if (person.thread.length) {
         const thread = document.createElement('ul');
         thread.className = 'wait-thread';
@@ -236,10 +260,15 @@
           item.append(who, text);
           thread.append(item);
         }
-        row.append(thread);
+        panel.append(thread);
         setTimeout(() => (thread.scrollTop = thread.scrollHeight), 0);
+      } else {
+        const empty = document.createElement('p');
+        empty.className = 'wait-empty';
+        empty.textContent = 'No messages yet.';
+        panel.append(empty);
       }
-      row.append(composer(person.id, `Message to ${person.name}`));
+      panel.append(composer(person.id, `Message to ${person.name}`));
     }
     return row;
   }
@@ -355,8 +384,8 @@
         reconnects = 0;
         if (message.clientLink) $('clientLink').value = message.clientLink;
         serverDiag = message.diag || null;
-        quickMessages = message.waitingMessages || [];
-        $('quickMessages').value = quickMessages.join('\n');
+        quickMessage = message.waitingMessage || '';
+        $('quickMessage').value = quickMessage;
         if (message.pageIdleMinutes > 0) idleSignOutMs = message.pageIdleMinutes * 60 * 1000;
         call.setIce(message.ice);
         showSettings();
@@ -419,9 +448,9 @@
         showSettings();
         if (message.key === 'videoCodec') setTimeout(showCodecsInUse, 3000);
         break;
-      case 'waiting-messages':
-        quickMessages = message.list;
-        $('quickMessages').value = quickMessages.join('\n');
+      case 'waiting-message':
+        quickMessage = message.text;
+        $('quickMessage').value = quickMessage;
         $('quickSaved').textContent = 'Saved.';
         renderWaitingList();
         break;
@@ -510,7 +539,7 @@
   });
   $('quickSave').addEventListener('click', () => {
     $('quickSaved').textContent = '';
-    send({ t: 'set-waiting-messages', list: $('quickMessages').value.split('\n') });
+    send({ t: 'set-waiting-message', text: $('quickMessage').value });
   });
 
   function showSettings() {

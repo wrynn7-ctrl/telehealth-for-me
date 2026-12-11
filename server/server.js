@@ -668,7 +668,6 @@ function cleanName(value) {
 const WAIT_PROVIDER_TEXT = 500;
 const WAIT_CLIENT_TEXT = 300;
 const WAIT_QUICK_TEXT = 200;
-const WAIT_QUICK_MAX = 8;
 const WAIT_THREAD_MAX = 60;
 const WAIT_PER_MINUTE = 6; // per waiting person
 const WAIT_CLIENT_TOTAL = 30; // per waiting person, per visit to the waiting room
@@ -689,9 +688,8 @@ function addWaitingMessage(person, entry) {
   sendTo(person.ws, { t: 'wait-msg', from: entry.from, text: entry.text, time: entry.time });
 }
 
-function waitingMessages() {
-  const list = Array.isArray(config.waitingMessages) ? config.waitingMessages : [];
-  return list.map((entry) => cleanText(entry, WAIT_QUICK_TEXT)).filter(Boolean).slice(0, WAIT_QUICK_MAX);
+function waitingMessage() {
+  return cleanText(typeof config.waitingMessage === 'string' ? config.waitingMessage : '', WAIT_QUICK_TEXT);
 }
 
 function endSession(reason) {
@@ -738,7 +736,7 @@ function joinAsProvider(ctx) {
   room.members.set(member.id, member);
   room.provider = member;
   ctx.stage = 'member';
-  sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers, pageIdleMinutes: config.pageIdleMinutes, clientLink: clientLink(), diag: serverDiagnostics(), waitingMessages: waitingMessages() });
+  sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers, pageIdleMinutes: config.pageIdleMinutes, clientLink: clientLink(), diag: serverDiagnostics(), waitingMessage: waitingMessage() });
   broadcast({ t: 'peer-joined', peer: publicMember(member) }, member.id);
   pushWaitingList();
 }
@@ -795,14 +793,13 @@ function handleProviderCommand(ctx, message) {
       if (targets.length) pushWaitingList();
       return;
     }
-    case 'set-waiting-messages': {
-      // The provider's own list of one-tap waiting-room messages.
-      if (!Array.isArray(message.list)) return;
-      const list = message.list.map((entry) => cleanText(entry, WAIT_QUICK_TEXT)).filter(Boolean).slice(0, WAIT_QUICK_MAX);
-      config.waitingMessages = list;
+    case 'set-waiting-message': {
+      // The provider's own one-tap waiting-room message (empty = none).
+      if (typeof message.text !== 'string') return;
+      config.waitingMessage = cleanText(message.text, WAIT_QUICK_TEXT);
       configStore.save(config);
-      audit('setting_changed', { setting: 'waitingMessages', value: `${list.length} messages` });
-      sendTo(ctx.ws, { t: 'waiting-messages', list });
+      audit('setting_changed', { setting: 'waitingMessage' });
+      sendTo(ctx.ws, { t: 'waiting-message', text: config.waitingMessage });
       return;
     }
     case 'set': {
