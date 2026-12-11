@@ -20,7 +20,7 @@ Design note: before someone is admitted there is no browser-to-browser connectio
 - [ ] **Custom waiting room** (S). Practice name, a welcome message, and what to do if the provider is late.
 
 ### During the session
-- [ ] **Choose a camera from a list** (S). Pressing **Switch camera** opens a pop-up listing the available cameras by name, and the person picks one. Replaces the current behaviour of cycling to the next camera each press.
+- [x] **Choose a camera from a list** (S). Pressing **Switch camera** opens a pop-up listing the available cameras by name, and the person picks one. Replaces the current behaviour of cycling to the next camera each press.
 - [ ] **Session timer** (S). Elapsed time for the provider, with an optional quiet alert at a set point (for example 45 minutes).
 - [ ] **Connection quality indicator** (M). Show when someone's connection is weak, and say whose.
 - [ ] **Audio-only fallback** (M). On a poor connection, drop video automatically and keep the voice.

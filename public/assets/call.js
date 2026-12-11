@@ -40,6 +40,27 @@ function fullerVoice(sdp) {
   });
 }
 
+// Turns the browser's camera names into ones a person can choose from.
+// Phones report names like "camera2 1, facing front"; webcams often carry a
+// hardware code such as "(046d:0825)" on the end.
+function tidyCameraNames(labels) {
+  const tidy = labels.map((label) => {
+    const raw = String(label || '').trim();
+    if (!raw) return 'Camera';
+    const lens = /ultra[\s-]*wide/i.test(raw) ? ' (ultra wide)' : /tele/i.test(raw) ? ' (telephoto)' : /\bwide\b/i.test(raw) ? ' (wide)' : '';
+    if (/front|user|selfie/i.test(raw)) return 'Front camera';
+    if (/back|rear|environment/i.test(raw)) return `Back camera${lens}`;
+    return raw.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '').trim() || 'Camera';
+  });
+  // Number any that ended up with the same name: "Back camera", "Back camera 2".
+  const seen = new Map();
+  return tidy.map((name) => {
+    const count = (seen.get(name) || 0) + 1;
+    seen.set(name, count);
+    return count === 1 ? name : `${name} ${count}`;
+  });
+}
+
 function formatSize(bytes) {
   if (bytes < 1024) return `${bytes} bytes`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -117,42 +138,45 @@ class Call {
   // camera), so their own picture should not be shown mirrored.
   rearCamera() {
     const track = this.track('video');
-    return !!track && track.getSettings().facingMode === 'environment';
+    if (!track) return false;
+    return track.getSettings().facingMode === 'environment' || /back|rear|environment/i.test(track.label);
   }
 
-  // Switches to the other camera: front/back on a phone, or the next webcam
-  // on a computer. Phones cannot run two cameras at once, so the current one
-  // is closed first; if the other cannot be opened, the first is reopened.
-  switchCamera() {
-    this.cameraWork = (this.cameraWork || Promise.resolve()).then(() => this.openOtherCamera()).catch(() => {});
+  // The cameras on this device, with readable names, for the camera list.
+  async cameraList() {
+    let devices = [];
+    try {
+      devices = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'videoinput' && device.deviceId);
+    } catch {
+      return [];
+    }
+    const track = this.track('video');
+    const currentId = track ? track.getSettings().deviceId : null;
+    const names = tidyCameraNames(devices.map((device) => device.label));
+    return devices.map((device, index) => ({ deviceId: device.deviceId, label: names[index], current: device.deviceId === currentId }));
+  }
+
+  // Switches to the chosen camera. Phones cannot run two cameras at once, so
+  // the current one is closed first; if the chosen one cannot be opened, the
+  // one that was in use is reopened.
+  switchCamera(deviceId) {
+    this.cameraWork = (this.cameraWork || Promise.resolve()).then(() => this.openCamera(deviceId)).catch(() => {});
     return this.cameraWork;
   }
 
-  async openOtherCamera() {
+  async openCamera(deviceId) {
     const old = this.track('video');
-    if (!old) return;
+    if (!old || !deviceId) return;
+    const before = old.getSettings();
+    if (before.deviceId === deviceId) return;
     const preset = QUALITY[this.quality];
     const size = { width: { ideal: preset.width }, height: { ideal: preset.height }, frameRate: { ideal: preset.frameRate } };
-    const before = old.getSettings();
     const enabled = old.enabled; // a stopped camera stays stopped
-
-    // Work out what to ask for before closing anything.
-    const requests = [];
-    if (before.facingMode === 'user' || before.facingMode === 'environment') {
-      const other = before.facingMode === 'user' ? 'environment' : 'user';
-      requests.push({ ...size, facingMode: { exact: other } });
-    }
-    try {
-      const cameras = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'videoinput' && device.deviceId);
-      const index = cameras.findIndex((device) => device.deviceId === before.deviceId);
-      const next = cameras[(index + 1) % cameras.length];
-      if (next && next.deviceId !== before.deviceId) requests.push({ ...size, deviceId: { exact: next.deviceId } });
-    } catch {
-      /* no list: rely on front/back above */
-    }
-    if (!requests.length) return;
-    // Last resort: the camera that was in use.
-    requests.push(before.deviceId ? { ...size, deviceId: { exact: before.deviceId } } : { ...size, facingMode: 'user' });
+    const requests = [
+      { ...size, deviceId: { exact: deviceId } },
+      // Last resort: the camera that was in use.
+      before.deviceId ? { ...size, deviceId: { exact: before.deviceId } } : { ...size, facingMode: 'user' },
+    ];
 
     old.stop();
     this.local.removeTrack(old);
@@ -825,13 +849,57 @@ class CallView {
 
     this.q('mic').addEventListener('click', () => call.setMic(!call.state.audio));
     this.q('camera').addEventListener('click', () => call.setCamera(!call.state.video));
-    // "Switch camera" only shows on devices with more than one camera.
+    // "Switch camera" only shows on devices with more than one camera. It
+    // opens a list of the cameras to pick from.
     const flip = this.q('flip');
     const showFlip = async () => (flip.hidden = (await call.cameraCount()) < 2);
+    const menu = document.createElement('div');
+    menu.className = 'camera-menu';
+    menu.hidden = true;
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Choose a camera');
+    root.append(menu);
+    const closeMenu = () => {
+      menu.hidden = true;
+      flip.setAttribute('aria-expanded', 'false');
+    };
+    flip.setAttribute('aria-haspopup', 'menu');
+    flip.setAttribute('aria-expanded', 'false');
     flip.addEventListener('click', async () => {
-      flip.disabled = true;
-      await call.switchCamera();
-      flip.disabled = false;
+      if (!menu.hidden) return closeMenu();
+      const cameras = await call.cameraList();
+      const title = document.createElement('div');
+      title.className = 'camera-menu-title';
+      title.textContent = 'Choose a camera';
+      menu.replaceChildren(title);
+      for (const camera of cameras) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.setAttribute('role', 'menuitemradio');
+        item.setAttribute('aria-checked', String(camera.current));
+        item.className = camera.current ? 'current' : '';
+        item.textContent = camera.label;
+        item.addEventListener('click', async () => {
+          closeMenu();
+          flip.disabled = true;
+          await call.switchCamera(camera.deviceId);
+          flip.disabled = false;
+        });
+        menu.append(item);
+      }
+      menu.hidden = false;
+      flip.setAttribute('aria-expanded', 'true');
+      const first = menu.querySelector('button.current') || menu.querySelector('button');
+      if (first) first.focus();
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (!menu.hidden && !menu.contains(event.target) && event.target !== flip) closeMenu();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !menu.hidden) {
+        closeMenu();
+        flip.focus();
+      }
     });
     showFlip();
     if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', showFlip);

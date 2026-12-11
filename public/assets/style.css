@@ -481,3 +481,32 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 #quickSave { margin: 0 8px 8px 0; }
 #waitHeading { margin-bottom: 4px; }
 #waitHeadingSave { margin: 0 8px 12px 0; }
+
+/* ------------------------------------------------------- camera chooser */
+.camera-menu {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  z-index: 6;
+  min-width: 240px;
+  max-width: calc(100% - 24px);
+  max-height: 60%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--call-line);
+  border-radius: var(--radius);
+  background: var(--call-surface);
+  color: var(--call-text);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+}
+.camera-menu-title { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--call-muted); }
+.camera-menu button { min-height: 44px; border-radius: 10px; border-color: var(--call-line); text-align: left; }
+.camera-menu button.current { border-color: #4fb3a2; font-weight: 600; }
+.camera-menu button.current::before { content: "✓ "; color: #4fb3a2; }
+@media (max-width: 760px), (max-height: 500px) {
+  .camera-menu { bottom: calc(76px + env(safe-area-inset-bottom)); width: calc(100% - 24px); }
+}
