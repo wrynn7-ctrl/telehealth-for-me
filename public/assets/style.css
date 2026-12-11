@@ -468,7 +468,7 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 .wait-panel .wait-row input { background: var(--call-bg); }
 .wait-panel .wait-compose { margin-top: 6px; }
 .wait-empty { margin: 0 0 6px; font-size: 0.8125rem; color: var(--call-muted); }
-.wait-quick { display: block; width: 100%; min-height: 36px; margin-top: 8px; padding: 8px 12px; border: 1px dashed var(--call-line); border-radius: 8px; text-align: left; font-size: 0.8125rem; white-space: normal; line-height: 1.35; }
+.wait-quick { display: block; width: 100%; min-height: 36px; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--call-line); border-radius: 8px; text-align: left; font-size: 0.8125rem; white-space: normal; line-height: 1.35; }
 .wait-quick span { font-weight: 600; color: #7fd6c6; }
 #waitingAll { margin-bottom: 8px; }
 #waitingAll > button { min-height: 40px; }
