@@ -15,7 +15,7 @@ Design note: before someone is admitted there is no browser-to-browser connectio
 
 ### Before the session
 - [x] **Device check for clients** (M). Test camera, microphone and speakers, and whether the relay is reachable, before entering the waiting room. Prevents most "can you hear me?" starts.
-- [ ] **Consent notice at check-in** (S). A short telehealth consent statement with an "I agree" box, wording set by the provider.
+- [ ] **Consent notice at check-in** (S). On hold pending research into the right way to do it. Open questions: what wording the state and licensing board require; whether consent should be a tick box at every visit or collected once and kept on file; and whether the record needs to name the client, which this app avoids storing. A first version was built and then removed (see the git history: "Add a consent notice clients must agree to at check-in"), so it can be restored and adapted once the approach is decided.
 - [ ] **Location and callback number at check-in** (S). Standard practice for crisis situations: where the client is right now and a phone number if the call drops. Kept in memory only and shown to the provider.
 - [ ] **Custom waiting room** (S). Practice name, a welcome message, and what to do if the provider is late.
 
