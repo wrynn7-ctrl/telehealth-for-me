@@ -13,6 +13,7 @@
   let stopped = false;
   let lastActivity = Date.now();
   let lastSignature = '';
+  const locations = new Map(); // per client: the state of a location request, from the server
   const waitUi = new Map(); // per waiting person: is the conversation open, and the unsent draft
   const waitSeen = new Map(); // per waiting person: how many of their messages have been read
   let quickMessage = ''; // the provider's one-tap waiting-room message
@@ -101,6 +102,10 @@
 
   function render() {
     if (view) view.render();
+    // Forget locations of people who are no longer waiting or in session.
+    for (const id of [...locations.keys()]) {
+      if (!call.peers.has(id) && !waiting.some((person) => person.id === id)) locations.delete(id);
+    }
 
     renderWaitingList();
     renderMemberList();
@@ -115,7 +120,7 @@
       if ((waitUi.get(person.id) || {}).open) waitSeen.set(person.id, clientCount(person));
     }
     const signature = JSON.stringify([
-      waiting.map((person) => [person.id, waitedFor(person.since), person.thread.length, !!(waitUi.get(person.id) || {}).open, unread(person)]),
+      waiting.map((person) => [person.id, waitedFor(person.since), person.thread.length, !!(waitUi.get(person.id) || {}).open, unread(person), locations.get(person.id) || null]),
       !!(waitUi.get('all') || {}).open,
       quickMessage,
     ]);
@@ -164,6 +169,75 @@
     $('waitingCount').textContent = String(waiting.length);
     document.title = waiting.length ? `(${waiting.length} waiting) ${BASE_TITLE}` : BASE_TITLE;
     renderSideToggle();
+  }
+
+  // ------------------------------------------------------ location request
+  // Ask a client where they are, for example when they are not at home, so
+  // help can be sent to the right place in an emergency. They have to agree
+  // on their own screen. The answer is shown here and nowhere else.
+  function locationBlock(id, name) {
+    const location = locations.get(id);
+    const block = document.createElement('div');
+    block.className = 'location';
+    const ask = (label) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.setAttribute('aria-label', `${label} for ${name}`);
+      button.addEventListener('click', () => send({ t: 'request-location', id }));
+      return button;
+    };
+    if (!location) {
+      const button = ask('Request location');
+      button.className = 'location-request';
+      block.append(button);
+      return block;
+    }
+    const time = new Date(location.time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const status = document.createElement('div');
+    status.className = 'location-status';
+    if (location.status === 'requested') status.textContent = `Location requested at ${time}. Waiting for them to answer…`;
+    if (location.status === 'declined') status.textContent = `They chose not to share their location (${time}).`;
+    if (location.status === 'unavailable') status.textContent = `Their device could not provide a location (${time}).`;
+    block.append(status);
+    const actions = document.createElement('div');
+    actions.className = 'location-actions';
+    if (location.status === 'shared') {
+      block.classList.add('location-shared');
+      status.textContent = `Location shared at ${time}`;
+      const where = document.createElement('div');
+      where.className = 'location-where';
+      const coords = `${location.lat.toFixed(5)}, ${location.lon.toFixed(5)}`;
+      where.textContent = coords + (location.accuracy !== null ? ` · within about ${describeDistance(location.accuracy)}` : '');
+      block.append(where);
+      const map = document.createElement('a');
+      map.href = `https://www.google.com/maps?q=${location.lat},${location.lon}`;
+      map.target = '_blank';
+      map.rel = 'noopener noreferrer';
+      map.textContent = 'Open in maps';
+      map.title = 'Opens Google Maps at these coordinates in a new tab';
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.textContent = 'Copy';
+      copy.setAttribute('aria-label', `Copy coordinates for ${name}`);
+      copy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(coords);
+          copy.textContent = 'Copied';
+        } catch {
+          /* the coordinates are on screen to read out */
+        }
+      });
+      actions.append(map, copy);
+    }
+    actions.append(ask('Ask again'));
+    block.append(actions);
+    return block;
+  }
+
+  function describeDistance(metres) {
+    if (metres < 1000) return `${Math.max(1, Math.round(metres))} m (${Math.round(metres * 3.281)} ft)`;
+    return `${(metres / 1000).toFixed(1)} km (${(metres / 1609).toFixed(1)} mi)`;
   }
 
   // ------------------------------------------------- waiting room messages
@@ -266,6 +340,7 @@
       renderWaitingList();
     });
     row.append(chatButton);
+    row.append(locationBlock(person.id, person.name));
     if (ui.open) {
       // The conversation is boxed off so it reads as separate from the
       // Admit / Turn away buttons above it.
@@ -305,16 +380,18 @@
   }
 
   function renderMemberList() {
-    const signature = JSON.stringify([...call.peers.values()].map((peer) => [peer.id, peer.connected, call.diagnose(peer)]));
+    const signature = JSON.stringify([...call.peers.values()].map((peer) => [peer.id, peer.connected, call.diagnose(peer), locations.get(peer.id) || null]));
     if (signature === lastMemberSignature) return;
     lastMemberSignature = signature;
     const members = [...call.peers.values()];
     $('memberList').replaceChildren(
-      ...members.map((peer) =>
-        personRow(peer.name, peer.connected ? 'Connected' : call.diagnose(peer) || 'Not connected yet', [
+      ...members.map((peer) => {
+        const row = personRow(peer.name, peer.connected ? 'Connected' : call.diagnose(peer) || 'Not connected yet', [
           ['Remove', '', () => confirm(`Remove ${peer.name} from the session?`) && send({ t: 'remove', id: peer.id })],
-        ]),
-      ),
+        ]);
+        if (peer.role === 'client') row.append(locationBlock(peer.id, peer.name));
+        return row;
+      }),
     );
     $('membersEmpty').hidden = members.length > 0;
     $('endSession').hidden = members.length === 0;
@@ -433,6 +510,9 @@
         const before = new Map(waiting.map((person) => [person.id, clientCount(person)]));
         const wrote = message.list.some((person) => before.has(person.id) && clientCount(person) > before.get(person.id));
         waiting = message.list;
+        for (const person of waiting) {
+          if (person.location) locations.set(person.id, person.location);
+        }
         for (const id of [...waitUi.keys()]) if (id !== 'all' && !waiting.some((person) => person.id === id)) waitUi.delete(id);
         for (const id of [...waitSeen.keys()]) if (!waiting.some((person) => person.id === id)) waitSeen.delete(id);
         if (wrote) {
@@ -455,6 +535,12 @@
       }
       case 'peer-joined':
         call.addPeer(message.peer, false);
+        break;
+      case 'location-update':
+        if (message.location) locations.set(message.id, message.location);
+        else locations.delete(message.id);
+        if (message.location && message.location.status === 'shared') chime();
+        render();
         break;
       case 'session-time':
         // Elapsed time from the server, so a page refresh does not reset it.

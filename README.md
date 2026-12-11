@@ -128,6 +128,18 @@ You can exchange short notes with people before admitting them.
 - These notes pass through your server, because there is no direct connection to someone until they are admitted. They are held in memory only, never written to disk or the audit log, and are discarded when the person is admitted or leaves. They do not carry over into the session chat.
 - Anyone with your link can reach the waiting room and write to you, so replies are limited to 300 characters, 6 a minute and 30 per wait.
 
+## Requesting a client's location
+
+When a client is somewhere other than home, you can ask them to share where they are, so help could be sent to the right place in an emergency.
+
+- **Asking:** click **Request location** on their row, in the waiting room or in the session. Nothing is requested unless you click it.
+- **On their side:** a box explains that you are asking and why, with **Share my location** and **Not now**. If they agree, their browser shows its own permission prompt as well.
+- **What you see:** the time it was shared, the coordinates, and how accurate they are, with **Copy** and **Open in maps**. If they decline, or their device cannot provide a location, the row says so. **Ask again** sends a fresh request.
+- **Who sees it:** only you. In a group session, other participants never receive it.
+- **How long it is kept:** in memory until that client leaves, then forgotten. It is never written to disk. The audit log notes that a request was made and how it was answered, without the coordinates.
+- **Open in maps** opens Google Maps at those coordinates in a new tab. That sends the coordinates, but not the client's name, to Google. Use **Copy** if you would rather not.
+- Accuracy depends on the client's device: a phone with GPS is usually within a few metres, a desktop computer may only be accurate to the neighbourhood or town. The figure shown tells you which.
+
 ## Hiding the side panel
 
 On a computer, the arrow tab halfway down the edge of the left panel hides it, so the video fills the whole window. Click the tab again to bring the panel back.

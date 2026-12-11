@@ -74,7 +74,7 @@ const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
-  'Permissions-Policy': 'camera=(self), microphone=(self), display-capture=(self), geolocation=()',
+  'Permissions-Policy': 'camera=(self), microphone=(self), display-capture=(self), geolocation=(self)',
   'Cache-Control': 'no-store',
   'X-Robots-Tag': 'noindex, nofollow',
 };
@@ -456,7 +456,7 @@ function broadcast(message, exceptId) {
 
 function pushWaitingList() {
   if (!room.provider) return;
-  const list = [...room.waiting.values()].map(({ id, name, since, thread }) => ({ id, name, since, thread }));
+  const list = [...room.waiting.values()].map(({ id, name, since, thread, location }) => ({ id, name, since, thread, location: location || null }));
   sendTo(room.provider.ws, { t: 'waiting-list', list });
 }
 
@@ -660,6 +660,46 @@ function cleanName(value) {
     .slice(0, 40);
 }
 
+// ------------------------------------------------------ location requests
+// The provider can ask a client to share their location, for example when
+// the client is not at home, so help can be sent to the right place in an
+// emergency. The client has to agree, on their own screen and again in their
+// browser's permission prompt. The location goes to the provider only, never
+// to other people in a group. It is held in memory until that client leaves
+// and is never written to disk; the audit log notes that a request was made
+// and answered, without the coordinates.
+function findClient(id) {
+  const waiting = room.waiting.get(id);
+  if (waiting) return waiting;
+  const member = room.members.get(id);
+  return member && member.role === 'client' ? member : null;
+}
+
+function sendLocation(person) {
+  if (room.provider) sendTo(room.provider.ws, { t: 'location-update', id: person.id, location: person.location || null });
+}
+
+function receiveLocation(ctx, message) {
+  const person = findClient(ctx.id);
+  // Only an answer to a request is accepted; a client cannot push a location.
+  if (!person || !person.location || person.location.status !== 'requested') return;
+  const number = (value, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+  if (message.ok === true && number(message.lat, -90, 90) && number(message.lon, -180, 180)) {
+    person.location = {
+      status: 'shared',
+      time: Date.now(),
+      lat: Math.round(message.lat * 1e6) / 1e6,
+      lon: Math.round(message.lon * 1e6) / 1e6,
+      accuracy: number(message.accuracy, 0, 1e7) ? Math.round(message.accuracy) : null,
+    };
+    audit('location_shared', { person: person.id });
+  } else {
+    person.location = { status: message.reason === 'declined' ? 'declined' : 'unavailable', time: Date.now() };
+    audit(person.location.status === 'declined' ? 'location_declined' : 'location_unavailable', { person: person.id });
+  }
+  sendLocation(person);
+}
+
 // --------------------------------------------------- waiting room messages
 // Short notes between the provider and one person who is waiting. They pass
 // through this server because there is no direct connection until someone is
@@ -767,6 +807,8 @@ function joinAsProvider(ctx) {
   broadcast({ t: 'peer-joined', peer: publicMember(member) }, member.id);
   pushWaitingList();
   syncSessionClock();
+  // Locations already shared by people in the session (after a page refresh).
+  for (const person of room.members.values()) if (person.role === 'client' && person.location) sendLocation(person);
 }
 
 function handleProviderCommand(ctx, message) {
@@ -778,7 +820,7 @@ function handleProviderCommand(ctx, message) {
         return sendTo(ctx.ws, { t: 'full', text: `The session is full (${MAX_MEMBERS - 1} people plus you). Remove someone under "In session" first.` });
       }
       room.waiting.delete(person.id);
-      const member = { id: person.id, ws: person.ws, name: person.name, role: 'client', state: { audio: true, video: true, screen: false } };
+      const member = { id: person.id, ws: person.ws, name: person.name, role: 'client', state: { audio: true, video: true, screen: false }, location: person.location || null };
       const peers = [...room.members.values()].map(publicMember);
       room.members.set(member.id, member);
       person.ctx.stage = 'member';
@@ -812,6 +854,16 @@ function handleProviderCommand(ctx, message) {
     case 'end':
       endSession('provider');
       return;
+    case 'request-location': {
+      // Ask one client (waiting or in session) to share where they are.
+      const person = findClient(message.id);
+      if (!person) return;
+      person.location = { status: 'requested', time: Date.now() };
+      sendTo(person.ws, { t: 'location-request' });
+      audit('location_requested', { person: person.id });
+      sendLocation(person);
+      return;
+    }
     case 'wait-msg': {
       // A note to one person in the waiting room, or to everyone waiting.
       const text = cleanText(message.text, WAIT_PROVIDER_TEXT);
@@ -881,6 +933,10 @@ function handleMessage(ctx, message) {
 
   // Someone in the waiting room writing to the provider. It goes to the
   // provider only: people waiting can never see or message each other.
+  // A client answering the provider's request for their location, from the
+  // waiting room or the session.
+  if (ctx.role === 'client' && message.t === 'location') return receiveLocation(ctx, message);
+
   if (ctx.stage === 'waiting') {
     if (message.t !== 'wait-msg') return;
     const person = room.waiting.get(ctx.id);

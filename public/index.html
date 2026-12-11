@@ -106,6 +106,17 @@
     </div>
   </main>
 
+  <div id="locationAsk" class="overlay" hidden>
+    <div class="card" role="dialog" aria-labelledby="locationTitle">
+      <h1 id="locationTitle">Share your location?</h1>
+      <p>Your provider is asking where you are right now, so that help could be sent to the right place in an emergency.</p>
+      <p class="fine">Only your provider sees it. It is not saved, and it is not shared again unless they ask and you agree.</p>
+      <p id="locationStatus" class="fine" role="status"></p>
+      <button type="button" id="locationYes" class="primary">Share my location</button>
+      <button type="button" id="locationNo">Not now</button>
+    </div>
+  </div>
+
   <main id="done" class="card" hidden>
     <h1 id="doneTitle">Your visit has ended</h1>
     <p id="doneText">You can close this page.</p>

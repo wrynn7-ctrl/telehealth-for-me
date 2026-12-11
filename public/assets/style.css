@@ -599,3 +599,15 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
   .side-hidden .side { display: none; }
   .side-hidden .side-collapse { left: 0; transform: translate(0, -50%); border-radius: 0 14px 14px 0; border-left: 0; }
 }
+
+/* ----------------------------------------------------- location request */
+.location { margin-top: 8px; }
+.location-request { display: block; width: 100%; min-height: 40px; border-color: var(--call-line); }
+.location-status { font-size: 0.8125rem; color: var(--call-muted); }
+.location-shared { padding: 8px 10px; border: 1px solid var(--call-line); border-left: 3px solid #e0a84f; border-radius: 8px; background: var(--call-surface); }
+.location-shared .location-status { color: var(--call-text); font-weight: 600; }
+.location-where { margin-top: 2px; font-size: 0.875rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.location-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.location-actions button { min-height: 36px; padding: 0 0.75rem; border-color: var(--call-line); font-size: 0.875rem; }
+.location-actions a { color: #7fd6c6; font-weight: 600; font-size: 0.875rem; }
+#locationAsk .card button { margin: 0 8px 8px 0; }

@@ -21,6 +21,7 @@
     $('preview').srcObject = null;
     $('waitMessages').replaceChildren();
     $('waitMessages').hidden = true;
+    $('locationAsk').hidden = true;
     closeDeviceTest();
     document.title = BASE_TITLE;
     $('doneTitle').textContent = title;
@@ -77,6 +78,52 @@
     socket.send(JSON.stringify({ t: 'wait-msg', text }));
     $('waitInput').value = '';
     $('waitNote').textContent = 'Only your provider sees these messages. They are not saved.';
+  });
+
+  // ------------------------------------------------------ location request
+  // The provider asked where this person is. Nothing is sent unless they
+  // press "Share my location" and then allow it in the browser's own prompt.
+  function askLocation() {
+    $('locationStatus').textContent = '';
+    $('locationYes').disabled = false;
+    $('locationNo').disabled = false;
+    $('locationAsk').hidden = false;
+    $('locationYes').focus();
+  }
+  function answerLocation(answer) {
+    if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ t: 'location', ...answer }));
+  }
+  $('locationNo').addEventListener('click', () => {
+    answerLocation({ ok: false, reason: 'declined' });
+    $('locationAsk').hidden = true;
+  });
+  $('locationYes').addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      answerLocation({ ok: false, reason: 'unavailable' });
+      $('locationStatus').textContent = 'This device cannot share its location. Please tell your provider where you are.';
+      $('locationYes').disabled = true;
+      $('locationNo').textContent = 'Close';
+      return;
+    }
+    $('locationYes').disabled = true;
+    $('locationStatus').textContent = 'Finding your location… your browser may ask for permission.';
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        answerLocation({ ok: true, lat: position.coords.latitude, lon: position.coords.longitude, accuracy: position.coords.accuracy });
+        $('locationStatus').textContent = 'Your location was shared with your provider.';
+        setTimeout(() => ($('locationAsk').hidden = true), 1800);
+      },
+      (error) => {
+        // Code 1 means they said no in the browser's own prompt.
+        answerLocation({ ok: false, reason: error.code === 1 ? 'declined' : 'unavailable' });
+        $('locationStatus').textContent =
+          error.code === 1
+            ? 'Location was not shared. If you change your mind, ask your provider to request it again.'
+            : 'Your location could not be found. Please tell your provider where you are.';
+        $('locationNo').textContent = 'Close';
+      },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+    );
   });
 
   // ------------------------------------------------ waiting room controls
@@ -326,6 +373,9 @@
         break;
       case 'wait-msg':
         showWaitingMessage(message);
+        break;
+      case 'location-request':
+        askLocation();
         break;
       case 'wait-limit':
         $('waitNote').textContent = 'Please wait a moment before sending more messages.';
