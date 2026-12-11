@@ -36,6 +36,13 @@ const DEFAULTS = {
   // Microphone clean-up applied on everyone's device. Also in Settings.
   noiseSuppression: true,
   echoCancellation: true,
+  // One-tap messages the provider can send to people in the waiting room.
+  // Edited from the Settings button on the provider page.
+  waitingMessages: [
+    "I'll be with you shortly.",
+    "I'm running about 5 minutes late. Thank you for your patience.",
+    'Please check that your camera and microphone are working.',
+  ],
   providerName: 'Provider',
   // An open provider page signs itself out after this many minutes with no
   // mouse, keyboard or touch activity, nobody in session and nobody waiting.

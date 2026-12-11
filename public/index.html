@@ -27,6 +27,17 @@
       <video id="preview" autoplay playsinline muted></video>
       <p id="previewNote" class="fine"></p>
     </div>
+    <div class="wait-chat">
+      <ul id="waitMessages" class="wait-thread" aria-live="polite" hidden></ul>
+      <form id="waitForm">
+        <label for="waitInput">Message your provider</label>
+        <div class="wait-row">
+          <input id="waitInput" type="text" maxlength="300" autocomplete="off">
+          <button type="submit">Send</button>
+        </div>
+      </form>
+      <p id="waitNote" class="fine">Only your provider sees these messages. They are not saved.</p>
+    </div>
     <button id="leaveWaiting" type="button">Leave</button>
   </main>
 

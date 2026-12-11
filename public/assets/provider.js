@@ -13,6 +13,9 @@
   let stopped = false;
   let lastActivity = Date.now();
   let lastSignature = '';
+  const waitUi = new Map(); // per waiting person: is the conversation open, and the unsent draft
+  const waitSeen = new Map(); // per waiting person: how many of their messages have been read
+  let quickMessages = []; // the provider's one-tap messages
   let serverDiag = null; // what the server reports about its relay
   let lastMemberSignature = '';
   let pendingAdmit = null;
@@ -76,40 +79,169 @@
   // never swapped out from under a tap (for example when someone else's
   // connection state changes at that moment).
   function renderWaitingList() {
-    const signature = JSON.stringify(waiting.map((person) => [person.id, waitedFor(person.since)]));
+    // Opening a conversation counts as having read it.
+    for (const person of waiting) {
+      if ((waitUi.get(person.id) || {}).open) waitSeen.set(person.id, clientCount(person));
+    }
+    const signature = JSON.stringify([
+      waiting.map((person) => [person.id, waitedFor(person.since), person.thread.length, !!(waitUi.get(person.id) || {}).open, unread(person)]),
+      !!(waitUi.get('all') || {}).open,
+      quickMessages,
+    ]);
     if (signature === lastSignature) return;
     lastSignature = signature;
 
-    $('waitingList').replaceChildren(
-      ...waiting.map((person) =>
-        personRow(person.name, waitedFor(person.since), [
-          ['Admit', 'primary', (event) => {
-            // A new visit starts with an empty chat on the provider's screen.
-            if (call.peers.size === 0) call.clearChat();
-            // Show that the tap registered. If the connection turns out to
-            // be dead, it is rebuilt and the admit is sent again by itself.
-            const button = event.currentTarget;
-            button.disabled = true;
-            button.textContent = 'Admitting…';
-            pendingAdmit = { id: person.id, until: Date.now() + 20000, sentOn: socket };
-            send({ t: 'admit', id: person.id });
-            checkConnection();
-            setTimeout(() => {
-              if (!button.isConnected) return;
-              button.disabled = false;
-              button.textContent = 'Admit';
-            }, 8000);
-          }],
-          ['Turn away', '', () => confirm(`Turn ${person.name} away?`) && send({ t: 'deny', id: person.id })],
-        ]),
-      ),
-    );
+    // Rebuilding must not lose what is being typed, or where the cursor is.
+    const active = document.activeElement;
+    const typingIn = active && active.dataset ? active.dataset.waitInput : null;
+    const cursor = typingIn ? active.selectionStart : 0;
+
+    $('waitingList').replaceChildren(...waiting.map(waitingRow));
+
+    // One box for a message to everyone who is waiting.
+    const all = $('waitingAll');
+    all.hidden = waiting.length === 0;
+    const allUi = uiFor('all');
+    const allButton = document.createElement('button');
+    allButton.type = 'button';
+    allButton.textContent = allUi.open ? 'Close' : 'Message everyone waiting';
+    allButton.addEventListener('click', () => {
+      allUi.open = !allUi.open;
+      renderWaitingList();
+    });
+    all.replaceChildren(allButton);
+    if (allUi.open) all.append(composer('all', 'Message to everyone waiting'));
+
+    if (typingIn) {
+      const again = document.querySelector(`[data-wait-input="${CSS.escape(typingIn)}"]`);
+      if (again) {
+        again.focus();
+        again.setSelectionRange(cursor, cursor);
+      }
+    }
+
     $('waitingEmpty').hidden = waiting.length > 0;
     $('waitingCount').hidden = waiting.length === 0;
     $('waitingCount').textContent = String(waiting.length);
     document.title = waiting.length ? `(${waiting.length} waiting) ${BASE_TITLE}` : BASE_TITLE;
     renderSideToggle();
+  }
 
+  // ------------------------------------------------- waiting room messages
+  // Notes to and from one person who is waiting. Each conversation is
+  // private to that person; people waiting never see each other.
+  const clientCount = (person) => person.thread.filter((entry) => entry.from === 'client').length;
+  const unread = (person) => clientCount(person) - (waitSeen.get(person.id) || 0);
+
+  function uiFor(id) {
+    if (!waitUi.has(id)) waitUi.set(id, { open: false, draft: '' });
+    return waitUi.get(id);
+  }
+
+  function sendWaiting(id, text) {
+    const clean = text.trim();
+    if (!clean) return;
+    send({ t: 'wait-msg', id, text: clean });
+    uiFor(id).draft = '';
+    if (id === 'all') {
+      $('notice').textContent = 'Sent to everyone waiting.';
+      lastSignature = '';
+      renderWaitingList();
+    }
+  }
+
+  // The typing box, Send button and one-tap messages for one conversation.
+  function composer(id, label) {
+    const ui = uiFor(id);
+    const box = document.createElement('div');
+    box.className = 'wait-compose';
+    const form = document.createElement('form');
+    form.className = 'wait-row';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = 500;
+    input.autocomplete = 'off';
+    input.value = ui.draft;
+    input.dataset.waitInput = id;
+    input.setAttribute('aria-label', label);
+    input.placeholder = 'Type a message';
+    input.addEventListener('input', () => (ui.draft = input.value));
+    const button = document.createElement('button');
+    button.type = 'submit';
+    button.className = 'primary';
+    button.textContent = 'Send';
+    form.append(input, button);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      sendWaiting(id, input.value);
+      input.value = '';
+    });
+    box.append(form);
+    if (quickMessages.length) {
+      const quick = document.createElement('div');
+      quick.className = 'wait-quick';
+      for (const text of quickMessages) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.textContent = text;
+        chip.title = 'Send this message';
+        chip.addEventListener('click', () => sendWaiting(id, text));
+        quick.append(chip);
+      }
+      box.append(quick);
+    }
+    return box;
+  }
+
+  function waitingRow(person) {
+    const ui = uiFor(person.id);
+    const fresh = unread(person);
+    const row = personRow(person.name, waitedFor(person.since), [
+      ['Admit', 'primary', (event) => {
+        // A new visit starts with an empty chat on the provider's screen.
+        if (call.peers.size === 0) call.clearChat();
+        // Show that the tap registered. If the connection turns out to
+        // be dead, it is rebuilt and the admit is sent again by itself.
+        const button = event.currentTarget;
+        button.disabled = true;
+        button.textContent = 'Admitting…';
+        pendingAdmit = { id: person.id, until: Date.now() + 20000, sentOn: socket };
+        send({ t: 'admit', id: person.id });
+        checkConnection();
+        setTimeout(() => {
+          if (!button.isConnected) return;
+          button.disabled = false;
+          button.textContent = 'Admit';
+        }, 8000);
+      }],
+      [ui.open ? 'Close messages' : fresh > 0 ? `Message (${fresh} new)` : 'Message', fresh > 0 && !ui.open ? 'attention' : '', () => {
+        ui.open = !ui.open;
+        renderWaitingList();
+      }],
+      ['Turn away', '', () => confirm(`Turn ${person.name} away?`) && send({ t: 'deny', id: person.id })],
+    ]);
+    if (ui.open) {
+      if (person.thread.length) {
+        const thread = document.createElement('ul');
+        thread.className = 'wait-thread';
+        for (const entry of person.thread) {
+          const item = document.createElement('li');
+          item.className = entry.from === 'provider' ? 'wait-mine' : 'wait-theirs';
+          const who = document.createElement('span');
+          who.className = 'wait-who';
+          const time = new Date(entry.time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+          who.textContent = `${entry.from === 'provider' ? (entry.everyone ? 'You, to everyone' : 'You') : person.name} · ${time}`;
+          const text = document.createElement('span');
+          text.textContent = entry.text;
+          item.append(who, text);
+          thread.append(item);
+        }
+        row.append(thread);
+        setTimeout(() => (thread.scrollTop = thread.scrollHeight), 0);
+      }
+      row.append(composer(person.id, `Message to ${person.name}`));
+    }
+    return row;
   }
 
   function renderMemberList() {
@@ -223,6 +355,8 @@
         reconnects = 0;
         if (message.clientLink) $('clientLink').value = message.clientLink;
         serverDiag = message.diag || null;
+        quickMessages = message.waitingMessages || [];
+        $('quickMessages').value = quickMessages.join('\n');
         if (message.pageIdleMinutes > 0) idleSignOutMs = message.pageIdleMinutes * 60 * 1000;
         call.setIce(message.ice);
         showSettings();
@@ -232,7 +366,16 @@
         break;
       case 'waiting-list': {
         const arrivals = message.list.filter((person) => !knownWaiting.has(person.id));
+        // A new message from someone waiting: same alert as an arrival.
+        const before = new Map(waiting.map((person) => [person.id, clientCount(person)]));
+        const wrote = message.list.some((person) => before.has(person.id) && clientCount(person) > before.get(person.id));
         waiting = message.list;
+        for (const id of [...waitUi.keys()]) if (id !== 'all' && !waiting.some((person) => person.id === id)) waitUi.delete(id);
+        for (const id of [...waitSeen.keys()]) if (!waiting.some((person) => person.id === id)) waitSeen.delete(id);
+        if (wrote) {
+          chime();
+          desktopNotify('New waiting-room message', 'Open the Telehealth tab to read it.');
+        }
         // Finish an admit that was tapped just before the connection dropped.
         if (pendingAdmit && Date.now() < pendingAdmit.until && pendingAdmit.sentOn !== socket && waiting.some((person) => person.id === pendingAdmit.id)) {
           pendingAdmit.sentOn = socket;
@@ -275,6 +418,12 @@
         call.applySetting(message.key, message.value);
         showSettings();
         if (message.key === 'videoCodec') setTimeout(showCodecsInUse, 3000);
+        break;
+      case 'waiting-messages':
+        quickMessages = message.list;
+        $('quickMessages').value = quickMessages.join('\n');
+        $('quickSaved').textContent = 'Saved.';
+        renderWaitingList();
         break;
       case 'notice':
         $('notice').textContent = message.text;
@@ -359,6 +508,11 @@
       $('detailsText').select();
     }
   });
+  $('quickSave').addEventListener('click', () => {
+    $('quickSaved').textContent = '';
+    send({ t: 'set-waiting-messages', list: $('quickMessages').value.split('\n') });
+  });
+
   function showSettings() {
     $('codecSelect').value = call.settings.videoCodec;
     $('noiseSuppression').checked = call.settings.noiseSuppression;

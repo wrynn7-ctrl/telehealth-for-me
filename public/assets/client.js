@@ -19,10 +19,64 @@
     if (call) call.close();
     if (socket) socket.close();
     $('preview').srcObject = null;
+    $('waitMessages').replaceChildren();
+    $('waitMessages').hidden = true;
+    document.title = BASE_TITLE;
     $('doneTitle').textContent = title;
     $('doneText').textContent = text;
     show('done');
   }
+
+  // ------------------------------------------------- waiting room messages
+  // Notes between this person and the provider while waiting. Nobody else
+  // in the waiting room can see them.
+  const BASE_TITLE = document.title;
+
+  function showWaitingMessage(message) {
+    const mine = message.from === 'client';
+    const item = document.createElement('li');
+    item.className = mine ? 'wait-mine' : 'wait-theirs';
+    const who = document.createElement('span');
+    who.className = 'wait-who';
+    who.textContent = `${mine ? 'You' : 'Your provider'} · ${new Date(message.time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    const text = document.createElement('span');
+    text.textContent = message.text;
+    item.append(who, text);
+    $('waitMessages').append(item);
+    $('waitMessages').hidden = false;
+    $('waitMessages').scrollTop = $('waitMessages').scrollHeight;
+    if (!mine) {
+      // Draw attention in case they are looking at another tab.
+      if (document.visibilityState !== 'visible') document.title = `New message – ${BASE_TITLE}`;
+      try {
+        const audio = new AudioContext();
+        const tone = audio.createOscillator();
+        const volume = audio.createGain();
+        tone.frequency.value = 660;
+        volume.gain.setValueAtTime(0.15, audio.currentTime);
+        volume.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.6);
+        tone.connect(volume).connect(audio.destination);
+        tone.start();
+        tone.stop(audio.currentTime + 0.6);
+        tone.addEventListener('ended', () => audio.close());
+      } catch {
+        /* the message is still shown */
+      }
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') document.title = BASE_TITLE;
+  });
+
+  $('waitForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = $('waitInput').value.trim();
+    if (!text || !socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ t: 'wait-msg', text }));
+    $('waitInput').value = '';
+    $('waitNote').textContent = 'Only your provider sees these messages. They are not saved.';
+  });
 
   function supported() {
     return window.RTCPeerConnection && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
@@ -70,6 +124,12 @@
     switch (message.t) {
       case 'waiting':
         show('waiting');
+        break;
+      case 'wait-msg':
+        showWaitingMessage(message);
+        break;
+      case 'wait-limit':
+        $('waitNote').textContent = 'Please wait a moment before sending more messages.';
         break;
       case 'error':
         finish('Unable to join', message.text);

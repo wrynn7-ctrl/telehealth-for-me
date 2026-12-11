@@ -18,6 +18,7 @@
       <h2>Waiting room <span id="waitingCount" class="count" hidden></span></h2>
       <p id="waitingEmpty" class="fine">Nobody is waiting.</p>
       <button id="desktopAlerts" type="button" hidden>Turn on desktop notifications</button>
+      <div id="waitingAll" hidden></div>
       <ul id="waitingList" class="people" aria-live="polite"></ul>
     </section>
 
@@ -127,6 +128,13 @@
       <label class="switch"><input type="checkbox" id="echoCancellation"> Echo cancellation</label>
       <p class="fine">Stops people hearing their own voice come back. Only turn it off when everyone in the session is wearing headphones.</p>
       <p class="fine">Both apply to everyone in the session straight away, and to future sessions. Voice is always sent at high quality.</p>
+
+      <h2 class="settings-head">Waiting room messages</h2>
+      <label for="quickMessages">One-tap messages</label>
+      <textarea id="quickMessages" rows="5" aria-describedby="quickHelp"></textarea>
+      <p id="quickHelp" class="fine">One message per line, up to 8. These appear as buttons when you message someone who is waiting.</p>
+      <button id="quickSave" type="button">Save messages</button>
+      <span id="quickSaved" class="fine" role="status"></span>
 
       <h2 class="settings-head">Troubleshooting</h2>
       <p class="fine">If video will not connect, show the details while the problem is happening and send them to whoever is helping you. They contain network addresses but no names.</p>

@@ -447,7 +447,7 @@ function broadcast(message, exceptId) {
 
 function pushWaitingList() {
   if (!room.provider) return;
-  const list = [...room.waiting.values()].map(({ id, name, since }) => ({ id, name, since }));
+  const list = [...room.waiting.values()].map(({ id, name, since, thread }) => ({ id, name, since, thread }));
   sendTo(room.provider.ws, { t: 'waiting-list', list });
 }
 
@@ -651,6 +651,40 @@ function cleanName(value) {
     .slice(0, 40);
 }
 
+// --------------------------------------------------- waiting room messages
+// Short notes between the provider and one person who is waiting. They pass
+// through this server because there is no direct connection until someone is
+// admitted. They are kept in memory only, never written to disk or the audit
+// log, and are discarded when the person is admitted or leaves.
+const WAIT_PROVIDER_TEXT = 500;
+const WAIT_CLIENT_TEXT = 300;
+const WAIT_QUICK_TEXT = 200;
+const WAIT_QUICK_MAX = 8;
+const WAIT_THREAD_MAX = 60;
+const WAIT_PER_MINUTE = 6; // per waiting person
+const WAIT_CLIENT_TOTAL = 30; // per waiting person, per visit to the waiting room
+let lastWaitingPush = 0;
+
+function cleanText(value, max) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max);
+}
+
+function addWaitingMessage(person, entry) {
+  person.thread.push(entry);
+  while (person.thread.length > WAIT_THREAD_MAX) person.thread.shift();
+  sendTo(person.ws, { t: 'wait-msg', from: entry.from, text: entry.text, time: entry.time });
+}
+
+function waitingMessages() {
+  const list = Array.isArray(config.waitingMessages) ? config.waitingMessages : [];
+  return list.map((entry) => cleanText(entry, WAIT_QUICK_TEXT)).filter(Boolean).slice(0, WAIT_QUICK_MAX);
+}
+
 function endSession(reason) {
   for (const member of [...room.members.values()]) {
     if (member.role === 'provider') continue;
@@ -695,7 +729,7 @@ function joinAsProvider(ctx) {
   room.members.set(member.id, member);
   room.provider = member;
   ctx.stage = 'member';
-  sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers, pageIdleMinutes: config.pageIdleMinutes, clientLink: clientLink(), diag: serverDiagnostics() });
+  sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers, pageIdleMinutes: config.pageIdleMinutes, clientLink: clientLink(), diag: serverDiagnostics(), waitingMessages: waitingMessages() });
   broadcast({ t: 'peer-joined', peer: publicMember(member) }, member.id);
   pushWaitingList();
 }
@@ -742,6 +776,26 @@ function handleProviderCommand(ctx, message) {
     case 'end':
       endSession('provider');
       return;
+    case 'wait-msg': {
+      // A note to one person in the waiting room, or to everyone waiting.
+      const text = cleanText(message.text, WAIT_PROVIDER_TEXT);
+      if (!text) return;
+      const everyone = message.id === 'all';
+      const targets = everyone ? [...room.waiting.values()] : [room.waiting.get(message.id)].filter(Boolean);
+      for (const person of targets) addWaitingMessage(person, { from: 'provider', text, time: Date.now(), everyone });
+      if (targets.length) pushWaitingList();
+      return;
+    }
+    case 'set-waiting-messages': {
+      // The provider's own list of one-tap waiting-room messages.
+      if (!Array.isArray(message.list)) return;
+      const list = message.list.map((entry) => cleanText(entry, WAIT_QUICK_TEXT)).filter(Boolean).slice(0, WAIT_QUICK_MAX);
+      config.waitingMessages = list;
+      configStore.save(config);
+      audit('setting_changed', { setting: 'waitingMessages', value: `${list.length} messages` });
+      sendTo(ctx.ws, { t: 'waiting-messages', list });
+      return;
+    }
     case 'set': {
       // A provider setting: saved, and applied at once to everyone in session.
       const valid = SESSION_SETTINGS[message.key];
@@ -771,11 +825,33 @@ function handleMessage(ctx, message) {
       return ctx.ws.close(4004, 'waiting room full');
     }
     ctx.stage = 'waiting';
-    room.waiting.set(ctx.id, { id: ctx.id, ws: ctx.ws, name, since: Date.now(), ctx });
+    room.waiting.set(ctx.id, { id: ctx.id, ws: ctx.ws, name, since: Date.now(), ctx, thread: [], sent: [] });
     sendTo(ctx.ws, { t: 'waiting' });
     pushWaitingList();
     audit('entered_waiting_room', { person: ctx.id });
     phoneNotify('Telehealth', 'Someone is in your waiting room.', 'high');
+    return;
+  }
+
+  // Someone in the waiting room writing to the provider. It goes to the
+  // provider only: people waiting can never see or message each other.
+  if (ctx.stage === 'waiting') {
+    if (message.t !== 'wait-msg') return;
+    const person = room.waiting.get(ctx.id);
+    const text = cleanText(message.text, WAIT_CLIENT_TEXT);
+    if (!person || !text) return;
+    const now = Date.now();
+    person.sent = person.sent.filter((time) => now - time < 60 * 1000);
+    if (person.sent.length >= WAIT_PER_MINUTE || person.thread.filter((entry) => entry.from === 'client').length >= WAIT_CLIENT_TOTAL) {
+      return sendTo(ctx.ws, { t: 'wait-limit' });
+    }
+    person.sent.push(now);
+    addWaitingMessage(person, { from: 'client', text, time: now });
+    pushWaitingList();
+    if (now - lastWaitingPush > 2 * 60 * 1000) {
+      lastWaitingPush = now;
+      phoneNotify('Telehealth', 'Someone in your waiting room sent you a message.', 'default');
+    }
     return;
   }
 

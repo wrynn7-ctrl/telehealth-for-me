@@ -100,6 +100,17 @@ Good to know:
 - The codes depend on the clock. Keep Windows set to automatic time.
 - **Lost your phone?** On the server computer, open a terminal in this folder, run `npm run setup -- --disable-2fa`, restart `Telehealth.bat`, sign in with your password and set it up again.
 
+## Waiting room messages
+
+You can exchange short notes with people before admitting them.
+
+- **Message one person:** click **Message** on their row in the waiting room. They can reply, and a reply shows as **Message (1 new)** with a chime.
+- **Message everyone waiting:** the button above the list sends one note to all of them. Each person receives it privately.
+- **One-tap messages:** your own list of ready-made notes appears as buttons under the typing box. Edit the list under **Settings → Waiting room messages**, one per line, up to 8.
+- **People waiting only ever talk to you.** They cannot see or message each other, and cannot see who else is waiting. Chat that everyone sees exists only inside a session.
+- These notes pass through your server, because there is no direct connection to someone until they are admitted. They are held in memory only, never written to disk or the audit log, and are discarded when the person is admitted or leaves. They do not carry over into the session chat.
+- Anyone with your link can reach the waiting room and write to you, so replies are limited to 300 characters, 6 a minute and 30 per wait.
+
 ## Chat and files
 
 During a session, anyone can click **Chat** to send messages and files.

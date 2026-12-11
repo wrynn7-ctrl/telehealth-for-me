@@ -4,10 +4,10 @@ Nothing here is built or scheduled. It is a list of things to consider, grouped 
 
 ## 1. Waiting room messages
 
-- [ ] **Message one person in the waiting room** (S). Provider types a short note to a single waiting client, for example "Running five minutes late". Shown on their waiting screen.
-- [ ] **Quick replies** (S). One-tap canned messages: "I'll be with you shortly", "Running 5 / 10 minutes late", "Please check your camera".
-- [ ] **Client can reply** (S). Optional. Lets a client say "I need to reschedule" without being admitted. Needs a length limit and a rate limit, since anyone with the link can reach the waiting room.
-- [ ] **Message everyone waiting** (S). One note to all waiting clients, for example "The office is closing early today".
+- [x] **Message one person in the waiting room** (S). Provider types a short note to a single waiting client, for example "Running five minutes late". Shown on their waiting screen.
+- [x] **Quick replies** (S). One-tap canned messages: "I'll be with you shortly", "Running 5 / 10 minutes late", "Please check your camera".
+- [x] **Client can reply** (S). Optional. Lets a client say "I need to reschedule" without being admitted. Needs a length limit and a rate limit, since anyone with the link can reach the waiting room.
+- [x] **Message everyone waiting** (S). One note to all waiting clients, for example "The office is closing early today".
 
 Design note: before someone is admitted there is no browser-to-browser connection, so these messages have to pass through the server. They would be encrypted in transit and held in memory only, never written to disk, but unlike in-session chat they are not end-to-end.
 
