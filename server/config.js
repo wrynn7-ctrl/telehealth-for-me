@@ -39,6 +39,8 @@ const DEFAULTS = {
   // The one-tap message the provider can send to people in the waiting room.
   // Edited from the Settings button on the provider page.
   waitingMessage: 'I will be with you in about 5 minutes. Thank you for your patience.',
+  // Heading clients see at the top of the waiting room. Also in Settings.
+  waitingHeading: 'Welcome to the Copper Beech Counseling waiting room.',
   providerName: 'Provider',
   // An open provider page signs itself out after this many minutes with no
   // mouse, keyboard or touch activity, nobody in session and nobody waiting.

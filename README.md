@@ -100,6 +100,10 @@ Good to know:
 - The codes depend on the clock. Keep Windows set to automatic time.
 - **Lost your phone?** On the server computer, open a terminal in this folder, run `npm run setup -- --disable-2fa`, restart `Telehealth.bat`, sign in with your password and set it up again.
 
+## Waiting room heading
+
+Clients see "Welcome to the Copper Beech Counseling waiting room." at the top of the waiting room. Change the wording under **Settings → Waiting room → Heading clients see**.
+
 ## Waiting room messages
 
 You can exchange short notes with people before admitting them.

@@ -688,6 +688,10 @@ function addWaitingMessage(person, entry) {
   sendTo(person.ws, { t: 'wait-msg', from: entry.from, text: entry.text, time: entry.time });
 }
 
+function waitingHeading() {
+  return cleanText(typeof config.waitingHeading === 'string' ? config.waitingHeading : '', 120) || 'You are in the waiting room';
+}
+
 function waitingMessage() {
   return cleanText(typeof config.waitingMessage === 'string' ? config.waitingMessage : '', WAIT_QUICK_TEXT);
 }
@@ -716,7 +720,7 @@ function removeMember(id) {
     room.graceTimer = setTimeout(() => {
       if (room.provider) return;
       endSession('provider_absent');
-      for (const person of room.waiting.values()) sendTo(person.ws, { t: 'waiting' });
+      for (const person of room.waiting.values()) sendTo(person.ws, { t: 'waiting', heading: waitingHeading() });
     }, PROVIDER_GRACE_MS);
   }
 }
@@ -736,7 +740,7 @@ function joinAsProvider(ctx) {
   room.members.set(member.id, member);
   room.provider = member;
   ctx.stage = 'member';
-  sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers, pageIdleMinutes: config.pageIdleMinutes, clientLink: clientLink(), diag: serverDiagnostics(), waitingMessage: waitingMessage() });
+  sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers, pageIdleMinutes: config.pageIdleMinutes, clientLink: clientLink(), diag: serverDiagnostics(), waitingMessage: waitingMessage(), waitingHeading: waitingHeading() });
   broadcast({ t: 'peer-joined', peer: publicMember(member) }, member.id);
   pushWaitingList();
 }
@@ -802,6 +806,17 @@ function handleProviderCommand(ctx, message) {
       sendTo(ctx.ws, { t: 'waiting-message', text: config.waitingMessage });
       return;
     }
+    case 'set-waiting-heading': {
+      // The heading at the top of the client's waiting room. People already
+      // waiting see the change straight away.
+      if (typeof message.text !== 'string') return;
+      config.waitingHeading = cleanText(message.text, 120);
+      configStore.save(config);
+      audit('setting_changed', { setting: 'waitingHeading' });
+      for (const person of room.waiting.values()) sendTo(person.ws, { t: 'waiting', heading: waitingHeading() });
+      sendTo(ctx.ws, { t: 'waiting-heading', text: waitingHeading() });
+      return;
+    }
     case 'set': {
       // A provider setting: saved, and applied at once to everyone in session.
       const valid = SESSION_SETTINGS[message.key];
@@ -832,7 +847,7 @@ function handleMessage(ctx, message) {
     }
     ctx.stage = 'waiting';
     room.waiting.set(ctx.id, { id: ctx.id, ws: ctx.ws, name, since: Date.now(), ctx, thread: [], sent: [] });
-    sendTo(ctx.ws, { t: 'waiting' });
+    sendTo(ctx.ws, { t: 'waiting', heading: waitingHeading() });
     pushWaitingList();
     audit('entered_waiting_room', { person: ctx.id });
     phoneNotify('Telehealth', 'Someone is in your waiting room.', 'high');

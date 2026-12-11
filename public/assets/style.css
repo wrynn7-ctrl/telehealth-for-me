@@ -479,3 +479,5 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 .card .wait-thread li.wait-mine { align-self: flex-end; background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 #quickMessage { margin-bottom: 4px; }
 #quickSave { margin: 0 8px 8px 0; }
+#waitHeading { margin-bottom: 4px; }
+#waitHeadingSave { margin: 0 8px 12px 0; }

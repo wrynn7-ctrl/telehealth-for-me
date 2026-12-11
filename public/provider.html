@@ -129,7 +129,12 @@
       <p class="fine">Stops people hearing their own voice come back. Only turn it off when everyone in the session is wearing headphones.</p>
       <p class="fine">Both apply to everyone in the session straight away, and to future sessions. Voice is always sent at high quality.</p>
 
-      <h2 class="settings-head">Waiting room messages</h2>
+      <h2 class="settings-head">Waiting room</h2>
+      <label for="waitHeading">Heading clients see</label>
+      <input id="waitHeading" type="text" maxlength="120" autocomplete="off">
+      <button id="waitHeadingSave" type="button">Save heading</button>
+      <span id="waitHeadingSaved" class="fine" role="status"></span>
+
       <label for="quickMessage">One-tap message</label>
       <input id="quickMessage" type="text" maxlength="200" autocomplete="off" aria-describedby="quickHelp">
       <p id="quickHelp" class="fine">Appears as a button in each waiting-room chat, so you can send it with one tap. Leave it empty for no button.</p>

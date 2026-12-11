@@ -384,6 +384,7 @@
         reconnects = 0;
         if (message.clientLink) $('clientLink').value = message.clientLink;
         serverDiag = message.diag || null;
+        $('waitHeading').value = message.waitingHeading || '';
         quickMessage = message.waitingMessage || '';
         $('quickMessage').value = quickMessage;
         if (message.pageIdleMinutes > 0) idleSignOutMs = message.pageIdleMinutes * 60 * 1000;
@@ -447,6 +448,10 @@
         call.applySetting(message.key, message.value);
         showSettings();
         if (message.key === 'videoCodec') setTimeout(showCodecsInUse, 3000);
+        break;
+      case 'waiting-heading':
+        $('waitHeading').value = message.text;
+        $('waitHeadingSaved').textContent = 'Saved.';
         break;
       case 'waiting-message':
         quickMessage = message.text;
@@ -536,6 +541,10 @@
     } catch {
       $('detailsText').select();
     }
+  });
+  $('waitHeadingSave').addEventListener('click', () => {
+    $('waitHeadingSaved').textContent = '';
+    send({ t: 'set-waiting-heading', text: $('waitHeading').value });
   });
   $('quickSave').addEventListener('click', () => {
     $('quickSaved').textContent = '';

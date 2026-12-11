@@ -123,6 +123,7 @@
   function onMessage(message, name) {
     switch (message.t) {
       case 'waiting':
+        if (message.heading) $('waitingHeading').textContent = message.heading;
         show('waiting');
         break;
       case 'wait-msg':
