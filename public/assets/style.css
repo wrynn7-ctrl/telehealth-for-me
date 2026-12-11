@@ -569,3 +569,33 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
   .chat-open .session-timer { right: 8px; }
   .page-provider .has-stage .tile-pip { top: 96px; }
 }
+
+/* ------------------------------------------- collapsible side panel (PC) */
+.side-collapse { display: none; }
+@media (min-width: 761px) and (min-height: 501px) {
+  .page-provider { position: relative; }
+  .side-collapse {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: 50%;
+    left: 320px;
+    transform: translate(-50%, -50%);
+    z-index: 4;
+    min-width: 28px;
+    min-height: 72px;
+    padding: 0 6px;
+    border-radius: 14px;
+    border: 1px solid var(--call-line);
+    background: var(--call-surface);
+    color: var(--call-text);
+    font-size: 1.125rem;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .side-collapse:hover { background: var(--call-line); }
+  .side-collapse.attention { background: #4fb3a2; border-color: #4fb3a2; color: #0c1a17; font-weight: 700; }
+  .page-provider.side-hidden { grid-template-columns: minmax(0, 1fr); }
+  .side-hidden .side { display: none; }
+  .side-hidden .side-collapse { left: 0; transform: translate(0, -50%); border-radius: 0 14px 14px 0; border-left: 0; }
+}

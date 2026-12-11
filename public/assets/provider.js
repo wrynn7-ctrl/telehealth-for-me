@@ -32,7 +32,38 @@
     button.textContent = open ? 'Close' : waiting.length ? `Waiting room (${waiting.length})` : 'Waiting room';
     button.classList.toggle('attention', !open && waiting.length > 0);
     button.setAttribute('aria-expanded', String(open));
+    renderSideCollapse();
   }
+
+  // On a computer the side panel can be tucked away with the arrow tab on
+  // its edge, giving the video the full window. The choice is remembered.
+  function renderSideCollapse() {
+    const hidden = document.body.classList.contains('side-hidden');
+    const tab = $('sideCollapse');
+    // While hidden, the tab shows how many people are waiting.
+    const count = hidden && waiting.length ? ` ${waiting.length}` : '';
+    tab.firstElementChild.textContent = (hidden ? '›' : '‹') + count;
+    tab.classList.toggle('attention', hidden && waiting.length > 0);
+    tab.setAttribute('aria-expanded', String(!hidden));
+    tab.setAttribute('aria-label', hidden ? (waiting.length ? `Show side panel, ${waiting.length} waiting` : 'Show side panel') : 'Hide side panel');
+    tab.title = hidden ? 'Show the side panel' : 'Hide the side panel';
+  }
+  function setSideHidden(hidden) {
+    document.body.classList.toggle('side-hidden', hidden);
+    try {
+      localStorage.setItem('sidePanelHidden', hidden ? 'yes' : 'no');
+    } catch {
+      /* not remembered for next time */
+    }
+    renderSideCollapse();
+  }
+  $('sideCollapse').addEventListener('click', () => setSideHidden(!document.body.classList.contains('side-hidden')));
+  try {
+    if (localStorage.getItem('sidePanelHidden') === 'yes') document.body.classList.add('side-hidden');
+  } catch {
+    /* storage unavailable: start with the panel showing */
+  }
+
   $('sideToggle').addEventListener('click', () => {
     document.body.classList.toggle('side-open');
     renderSideToggle();
@@ -328,6 +359,8 @@
     $('alertList').prepend(item);
     while ($('alertList').children.length > 5) $('alertList').lastChild.remove();
     $('alerts').hidden = false;
+    // Alerts live in the side panel, so bring it back if it was tucked away.
+    if (document.body.classList.contains('side-hidden')) setSideHidden(false);
   }
 
   $('alertDismiss').addEventListener('click', () => {
