@@ -1,0 +1,98 @@
+# Ideas and to-do list
+
+Nothing here is built or scheduled. It is a list of things to consider, grouped by theme. Effort is a rough guess: **S** = an evening, **M** = a few days, **L** = a real project.
+
+## 1. Waiting room messages
+
+- [ ] **Message one person in the waiting room** (S). Provider types a short note to a single waiting client, for example "Running five minutes late". Shown on their waiting screen.
+- [ ] **Quick replies** (S). One-tap canned messages: "I'll be with you shortly", "Running 5 / 10 minutes late", "Please check your camera".
+- [ ] **Client can reply** (S). Optional. Lets a client say "I need to reschedule" without being admitted. Needs a length limit and a rate limit, since anyone with the link can reach the waiting room.
+- [ ] **Message everyone waiting** (S). One note to all waiting clients, for example "The office is closing early today".
+
+Design note: before someone is admitted there is no browser-to-browser connection, so these messages have to pass through the server. They would be encrypted in transit and held in memory only, never written to disk, but unlike in-session chat they are not end-to-end.
+
+## 2. What a good telehealth platform has that this one lacks
+
+### Before the session
+- [ ] **Device check for clients** (M). Test camera, microphone and speakers, and whether the relay is reachable, before entering the waiting room. Prevents most "can you hear me?" starts.
+- [ ] **Consent notice at check-in** (S). A short telehealth consent statement with an "I agree" box, wording set by the provider.
+- [ ] **Location and callback number at check-in** (S). Standard practice for crisis situations: where the client is right now and a phone number if the call drops. Kept in memory only and shown to the provider.
+- [ ] **Custom waiting room** (S). Practice name, a welcome message, and what to do if the provider is late.
+
+### During the session
+- [ ] **Session timer** (S). Elapsed time for the provider, with an optional quiet alert at a set point (for example 45 minutes).
+- [ ] **Connection quality indicator** (M). Show when someone's connection is weak, and say whose.
+- [ ] **Audio-only fallback** (M). On a poor connection, drop video automatically and keep the voice.
+- [ ] **Rejoin without re-admitting** (M). A client who drops for a few seconds comes straight back instead of returning to the waiting room.
+- [ ] **Provider controls for groups** (S). Mute a participant or turn off their camera, and a "raise hand" button for clients.
+- [ ] **Do not disturb** (S). Silence waiting-room chimes during a session while still showing the count.
+- [ ] **Private chat in groups** (M). Message one participant instead of everyone.
+- [ ] **Backup phone number on failure** (S). If the call cannot connect, show the client the number to ring.
+
+### Reliability
+- [ ] **Relay over TCP port 443** (L). The built-in relay is UDP only. Hospital, school and some corporate networks block UDP entirely, so those clients cannot connect at all today. This is the largest reliability gap.
+- [ ] **Replace the relay component** (M). The current one (`node-turn`) is unmaintained. coturn is the standard and also solves the item above.
+- [ ] **Built-in dynamic DNS updater** (M). Keep the domain pointed at a changing home address without a separate program.
+- [ ] **Server-offline alert** (S). A phone notification if the server stops or the domain stops resolving.
+- [ ] **Update check** (S). Tell the provider when a newer version exists.
+
+### Security (from the earlier review)
+- [ ] **Limit waiting-room knocks** (S). Stop one address from filling the waiting room with fake entries.
+- [ ] **Rotate the relay password per session** (S). Today everyone admitted shares one until the next restart.
+- [ ] **Cap total connections** (S).
+- [ ] **Optional per-appointment links** (M). One-time links that expire, for providers who want them.
+- [ ] **Independent security review** (L, costs money). Worth doing before recommending this to other clinicians.
+
+### Accessibility and reach
+- [ ] **Other languages** (M). Move all on-screen text into one file so it can be translated.
+- [ ] **Keyboard and screen-reader pass** (M). A proper accessibility check of both pages.
+- [ ] **Live captions** (L). See the plug-in list; hard to do without sending audio to an outside service.
+
+### Deliberately left out
+- **Recording.** Stored recordings are the single biggest liability in telehealth. Recommend never adding it to the core.
+- **Scheduling, billing, intake forms, notes.** These belong in a practice-management system. At most, a plug-in could link out to one.
+
+## 3. Plug-in system
+
+The goal: features one provider wants and another does not can be added without growing the core.
+
+- [ ] **Design the plug-in format** (M). A `plugins/` folder; each plug-in is a folder with a small description file, its own script and styles, switched on in Settings.
+- [ ] **Extension points** (L). Places a plug-in can attach to:
+  - a button in the call controls
+  - a panel beside or over the video
+  - a section in the Settings pop-up
+  - something on the waiting-room screen
+  - its own messages over the existing encrypted browser-to-browser channel, so plug-in data stays off the server like chat does
+- [ ] **Plug-in settings and on/off switch** (S).
+- [ ] **Safety rules** (M). A plug-in runs inside the session page and can see everything in it. Plug-ins must be served from the provider's own server, never loaded from elsewhere, and the documentation must say plainly: only install ones you trust.
+- [ ] **One example plug-in** (S). Something small, such as the session timer, to prove the format and serve as a template.
+
+### Plug-in ideas (for others to build or adopt)
+- [ ] Whiteboard / shared drawing
+- [ ] Background blur or virtual background (hides a home office)
+- [ ] Shared document or worksheet viewer (PDF both sides can see)
+- [ ] Screen annotation while sharing
+- [ ] Breathing or grounding exercise timer
+- [ ] Simple games for child and play therapy
+- [ ] Mood or symptom check-in scale at the start of a session
+- [ ] Live captions
+- [ ] Session timer (if not in the core)
+
+## 4. Making it easy for other therapists to install
+
+### Packaging
+- [ ] **Windows installer** (L). One download that installs Node.js, Caddy and the app, adds the firewall rules, and sets everything to start with Windows.
+- [ ] **Run as a Windows service** (M). No command windows to keep open; restarts by itself after a crash or reboot.
+- [ ] **Docker version** (M). For people with a NAS, mini PC or Linux box: one file that runs the app and Caddy together.
+- [ ] **First-run setup page** (M). A wizard in the browser for domain, password, provider name and two-factor, replacing hand-editing of `config.json` and the `Caddyfile`.
+- [ ] **Built-in connection check** (M). "Is my router set up correctly?" button that runs the security check and explains each failure. Would have saved most of the troubleshooting done on this project.
+- [ ] **VPN and virtual-adapter warning** (S). Detect a VPN on the server at start-up and explain the split-tunnelling steps.
+- [ ] **One-click update** (M).
+
+### Before sharing it
+- [ ] **Choose a licence** (S). The project is currently marked "UNLICENSED", which legally means nobody else may use it. MIT or AGPL are the usual choices; they differ in whether others must share their changes.
+- [ ] **Plain disclaimer** (S). The software provides safeguards; each provider is responsible for their own HIPAA compliance, risk analysis and host security.
+- [ ] **Setup guide for non-technical readers** (M). Domain, router, dynamic DNS, VPN and firewall, with screenshots.
+- [ ] **Commit the automated tests** (M). The browser tests used during development live outside the project. Others need them to change the code safely.
+- [ ] **Decide on support** (no code). Other people's routers and VPNs will generate questions. Decide whether that is an issue tracker, a short FAQ, or "as is".
+- [ ] **Multiple providers or rooms** (L). A group practice would want one install with a room per clinician. This changes the core design and is only worth it if someone asks.
