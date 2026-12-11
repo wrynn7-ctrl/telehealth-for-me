@@ -716,6 +716,17 @@ function endSession(reason) {
     if (room.provider) sendTo(room.provider.ws, { t: 'peer-left', id: member.id });
   }
   audit('session_ended', { reason });
+  syncSessionClock();
+}
+
+// The session clock starts when the first client is admitted and stops when
+// the last one leaves. It is kept here, not in the provider's page, so a
+// page refresh does not restart it. Only the provider is told the time.
+function syncSessionClock() {
+  const hasClients = [...room.members.values()].some((member) => member.role === 'client');
+  if (hasClients && !room.sessionStart) room.sessionStart = Date.now();
+  if (!hasClients) room.sessionStart = null;
+  if (room.provider) sendTo(room.provider.ws, { t: 'session-time', elapsed: room.sessionStart ? Date.now() - room.sessionStart : null });
 }
 
 function removeMember(id) {
@@ -723,6 +734,7 @@ function removeMember(id) {
   if (!member) return;
   room.members.delete(id);
   broadcast({ t: 'peer-left', id });
+  syncSessionClock();
   if (room.provider === member) {
     room.provider = null;
     // Give the provider a minute to come back (page refresh, brief network
@@ -754,6 +766,7 @@ function joinAsProvider(ctx) {
   sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers, pageIdleMinutes: config.pageIdleMinutes, clientLink: clientLink(), diag: serverDiagnostics(), waitingMessage: waitingMessage(), waitingHeading: waitingHeading() });
   broadcast({ t: 'peer-joined', peer: publicMember(member) }, member.id);
   pushWaitingList();
+  syncSessionClock();
 }
 
 function handleProviderCommand(ctx, message) {
@@ -773,6 +786,7 @@ function handleProviderCommand(ctx, message) {
       broadcast({ t: 'peer-joined', peer: publicMember(member) }, member.id);
       pushWaitingList();
       audit('admitted', { person: member.id });
+      syncSessionClock();
       return;
     }
     case 'deny': {

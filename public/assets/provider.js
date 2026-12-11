@@ -423,6 +423,11 @@
       case 'peer-joined':
         call.addPeer(message.peer, false);
         break;
+      case 'session-time':
+        // Elapsed time from the server, so a page refresh does not reset it.
+        sessionStart = message.elapsed === null ? null : Date.now() - message.elapsed;
+        showSessionTime();
+        break;
       case 'peer-left':
         call.removePeer(message.id);
         break;
@@ -512,6 +517,23 @@
   }
 
   $('signOut').addEventListener('click', signOut);
+
+  // --------------------------------------------------------- session timer
+  // Counts up from when the first client was admitted. Only the provider
+  // sees it.
+  let sessionStart = null;
+
+  function showSessionTime() {
+    const timer = $('sessionTimer');
+    timer.hidden = sessionStart === null;
+    if (sessionStart === null) return;
+    const total = Math.max(0, Math.floor((Date.now() - sessionStart) / 1000));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = String(total % 60).padStart(2, '0');
+    timer.textContent = hours ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
+  }
+  setInterval(showSessionTime, 250); // often enough that the seconds never look late
 
   // ------------------------------------------------------------- settings
   // One pop-up for session settings; new settings get a new block inside it.

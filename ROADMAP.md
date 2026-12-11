@@ -21,7 +21,8 @@ Design note: before someone is admitted there is no browser-to-browser connectio
 
 ### During the session
 - [x] **Choose a camera from a list** (S). Pressing **Switch camera** opens a pop-up listing the available cameras by name, and the person picks one. Replaces the current behaviour of cycling to the next camera each press.
-- [ ] **Session timer** (S). Elapsed time for the provider, with an optional quiet alert at a set point (for example 45 minutes).
+- [x] **Session timer** (S). Elapsed time for the provider, counting up in the top right corner.
+- [ ] **Session timer alert** (S). An optional quiet alert at a set point (for example 45 minutes).
 - [ ] **Connection quality indicator** (M). Show when someone's connection is weak, and say whose.
 - [ ] **Audio-only fallback** (M). On a poor connection, drop video automatically and keep the voice.
 - [ ] **Rejoin without re-admitting** (M). A client who drops for a few seconds comes straight back instead of returning to the waiting room.
@@ -80,7 +81,6 @@ This is not a plug-in marketplace. There is no way to install a module from some
 - [ ] Simple games for child and play therapy
 - [ ] Mood or symptom check-in scale at the start of a session
 - [ ] Live captions
-- [ ] Session timer (if not in the core)
 
 ## 4. Making it easy for other therapists to install
 

@@ -128,6 +128,10 @@ You can exchange short notes with people before admitting them.
 - These notes pass through your server, because there is no direct connection to someone until they are admitted. They are held in memory only, never written to disk or the audit log, and are discarded when the person is admitted or leaves. They do not carry over into the session chat.
 - Anyone with your link can reach the waiting room and write to you, so replies are limited to 300 characters, 6 a minute and 30 per wait.
 
+## Session timer
+
+A small timer in the top right corner of your video area counts up from the moment you admit the first client, and disappears when the last client leaves or you end the session. Only you see it. Refreshing the provider page does not reset it, and admitting more people to a group does not restart it.
+
 ## Chat and files
 
 During a session, anyone can click **Chat** to send messages and files.

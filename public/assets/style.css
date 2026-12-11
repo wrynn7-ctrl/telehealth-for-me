@@ -153,7 +153,7 @@ form button { margin-top: 0.5rem; }
   white-space: nowrap;
 }
 .tile-label { left: 8px; }
-.tile-status { right: 8px; bottom: auto; top: 8px; }
+.tile-status { left: 8px; bottom: auto; top: 8px; } /* top-left: the session timer sits top-right */
 .tile-status:empty { display: none; }
 
 .stage {
@@ -394,9 +394,10 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 }
 .tile-pip .avatar { width: 48px; height: 48px; font-size: 1.25rem; }
 .tile-pip .tile-label { font-size: 0.75rem; bottom: 4px; left: 4px; top: auto; }
-.tile-pip .tile-status { font-size: 0.75rem; top: 4px; right: 4px; left: auto; }
+.tile-pip .tile-status { font-size: 0.75rem; top: 4px; left: 4px; }
 .chat-open .tile-pip { right: 376px; }
 .has-stage .tile-pip { bottom: auto; top: 24px; }
+.page-provider .has-stage .tile-pip { top: 64px; } /* below the session timer */
 @media (max-width: 760px), (max-height: 500px) {
   .tile-pip { width: 104px; aspect-ratio: 3 / 4; right: 8px; bottom: calc(72px + env(safe-area-inset-bottom)); border-radius: 10px; }
   .chat-open .tile-pip { right: 8px; }
@@ -547,3 +548,24 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 .test-row[data-state="problem"] .test-mark { background: var(--danger); color: #fff; }
 .test-row[data-state="problem"] p { color: var(--danger); }
 #micLevel { display: block; width: 100%; height: 10px; accent-color: var(--accent); }
+
+/* --------------------------------------------------------- session timer */
+.session-timer {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 2;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.chat-open .session-timer { right: 372px; }
+@media (max-width: 760px), (max-height: 500px) {
+  .session-timer { top: 60px; right: 8px; } /* under the Waiting room button */
+  .chat-open .session-timer { right: 8px; }
+  .page-provider .has-stage .tile-pip { top: 96px; }
+}
