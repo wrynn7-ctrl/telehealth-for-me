@@ -16,9 +16,9 @@
  *                       wrong passwords, which locks sign-ins from THIS
  *                       computer's address for 15 minutes — so do not run it
  *                       right before seeing a client from here.
- *   --flood             also prove the waiting room can be filled (opens 25
- *                       client connections, then closes them). Harmless, but
- *                       briefly fills the room, so avoid during a real visit.
+ *   --flood             also prove one address cannot fill the waiting room
+ *                       (tries 12 entries, then closes them). Harmless, but
+ *                       your phone may buzz, so avoid during a real visit.
  *
  * Run it from a computer on the same network you serve clients from, or from
  * anywhere on the internet. It never needs your password and stores nothing.
@@ -320,6 +320,32 @@ function turnAllocateNoAuth(host, port) {
   });
 }
 
+// The relay also listens on TCP, for networks that block UDP. Sends the same
+// "what is my address?" question over TCP.
+function relayTcpReachable(host, port) {
+  return new Promise((resolve) => {
+    const socket = require('net').connect({ host, port, timeout: 5000 });
+    let done = false;
+    const finish = (result) => {
+      if (done) return;
+      done = true;
+      socket.destroy();
+      resolve(result);
+    };
+    socket.on('connect', () => {
+      const msg = Buffer.alloc(20);
+      msg.writeUInt16BE(0x0001, 0);
+      msg.writeUInt32BE(0x2112a442, 4);
+      crypto.randomBytes(12).copy(msg, 8);
+      socket.write(msg);
+    });
+    socket.on('data', (reply) => finish({ ok: reply.length >= 20 && reply.readUInt16BE(0) === 0x0101 }));
+    socket.on('timeout', () => finish({ ok: false }));
+    socket.on('error', () => finish({ ok: false }));
+    setTimeout(() => finish({ ok: false }), 6000);
+  });
+}
+
 async function checkRelay() {
   const host = val('relay-host', base.hostname);
   const port = Number(val('relay-port', '3478'));
@@ -333,6 +359,9 @@ async function checkRelay() {
     warn('Relay', `UDP ${host}:${port}: ${bind.error || 'no response'}`);
     return;
   }
+  const tcp = await relayTcpReachable(host, port);
+  if (tcp.ok) pass('Relay reachable over TCP', `TCP ${host}:${port} answered — clients on networks that block UDP can still connect.`);
+  else warn('Relay not reachable over TCP', `No answer on TCP ${host}:${port}. Calls still work for most people over UDP, but clients on networks that block UDP (some hospitals, schools and offices) cannot connect. Forward TCP ${port} on the router and allow it in Windows Firewall.`);
   const alloc = await turnAllocateNoAuth(host, port);
   if (alloc.type === 0x0113) pass('Relay requires credentials', 'An unauthenticated relay request was refused (not an open relay).');
   else if (alloc.type === 0x0103) fail('Open relay', 'The relay granted an allocation with no credentials — anyone could use it for bandwidth. This should not happen.');
@@ -366,9 +395,9 @@ async function checkFlood() {
       ws.on('error', () => resolve());
       setTimeout(resolve, 4000);
     });
-  // Open up to 25 from this one address — note the per-IP cap is 10, so from a
-  // single machine you will see the per-IP limit kick in first.
-  for (let i = 0; i < 25; i++) await open(i);
+  // Try 12 from this one address: the server allows 5 people waiting per
+  // address, and 8 entries per address per minute.
+  for (let i = 0; i < 12; i++) await open(i);
   for (const ws of sockets) {
     try {
       ws.close();
@@ -376,10 +405,10 @@ async function checkFlood() {
       /* ignore */
     }
   }
-  if (accepted > 0) {
-    warn('Waiting-room flood', `${accepted} anonymous "knocks" were accepted from one address before limits kicked in. Anyone with your link can briefly fill the waiting room. Per-IP cap (10) limits a single attacker; many addresses could still fill all 25 slots.`);
+  if (accepted <= 5) {
+    pass('Waiting-room entries limited', `Only ${accepted} of 12 attempts from this address got into the waiting room; the rest were refused.`);
   } else {
-    pass('Waiting-room knocks limited', 'Anonymous knocks were refused quickly from this address.');
+    warn('Waiting-room flood', `${accepted} of 12 attempts from one address got into the waiting room (expected at most 5). If you are behind a proxy other than Caddy on the same computer, check "trustedProxies" in data/config.json.`);
   }
 }
 

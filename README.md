@@ -52,8 +52,8 @@ To change the password later, open a terminal in this folder and run `npm run se
 1. At your domain registrar, create an **A record** (for example `visits.yourdomain.com`) pointing to your home or office public IP address. If your internet provider changes your IP from time to time, use your registrar's or router's Dynamic DNS feature to keep it current.
 2. In your router, forward these ports to the host computer:
    - **TCP 80** and **TCP 443** (the web pages; port 80 is needed to issue the HTTPS certificate)
-   - **UDP 3478** (lets browsers connect audio and video, directly or through the built-in relay)
-3. Allow the same three ports through Windows Defender Firewall (Windows usually prompts the first time each program runs; choose "Allow").
+   - **UDP 3478** and **TCP 3478** (lets browsers connect audio and video, directly or through the built-in relay; the TCP one is for clients whose network blocks UDP)
+3. Allow the same ports through Windows Defender Firewall (Windows usually prompts the first time each program runs; choose "Allow").
 
 ### 3. Turn on HTTPS
 
@@ -223,7 +223,10 @@ If you refresh the page or briefly lose your connection, clients stay in the ses
 
 ## Good to know
 
-- **Built-in relay.** Many networks, including most mobile data connections, stop two browsers from connecting directly. The server includes a relay on UDP port 3478 that passes the audio and video along in that case. The relay only handles encrypted data and cannot see or hear a visit. It needs the UDP 3478 port forward and firewall rule from the setup steps; without them, calls from outside your network stay on "Connecting…". Relayed calls use this computer's internet connection in both directions.
+- **Built-in relay.** Many networks, including most mobile data connections, stop two browsers from connecting directly. The server includes a relay on port 3478 that passes the audio and video along in that case. The relay only handles encrypted data and cannot see or hear a visit. It needs the UDP 3478 port forward and firewall rule from the setup steps; without them, calls from outside your network stay on "Connecting…". Relayed calls use this computer's internet connection in both directions.
+- **Relay over TCP.** The relay also listens on TCP 3478. Some hospital, school and office networks block UDP completely; a client there is carried over TCP instead, automatically. This needs TCP 3478 forwarded and allowed too. A network that only lets web traffic (ports 80 and 443) out still cannot connect.
+- **Relay passwords.** Nobody can use the relay without a password. Each person is given their own when they are admitted (the provider when signing in), and it stops working after `maxSessionHours`. People in the waiting room are not given one. The relay is part of this project (`server/turn.js`) and needs no extra program.
+- **Limits against misuse.** One internet address can have at most 5 people in the waiting room and can enter it 8 times a minute; the waiting room holds 25 in total; the server accepts 120 open pages at once (the provider is never shut out); and a connection that does not ask to join within about 20 seconds is closed. A real household or group never comes near these.
 - **Hiding internet addresses.** In a direct call, each side's browser can technically see the other's internet address. Setting `"relayOnly": true` in `data/config.json` sends every call through the relay so clients never see each other's addresses.
 - **Group size.** Each person sends their video to every other person, so groups above about 6 need good upload speeds all round.
 - **Phones.** Clients can join from a phone browser. A **Switch camera** button appears on any device with more than one camera. It opens a list of the cameras, named plainly ("Front camera", "Back camera", or the webcam's name), with a tick on the one in use; pick one to switch. On a phone the video fills the whole screen and the buttons sit behind a **Menu** button at the bottom; on the provider page the waiting room and settings open from a **Waiting room** button at the top. Screen sharing is not available on most phone browsers, so that button is hidden there.
@@ -240,9 +243,9 @@ node tools/security-check.js https://telehealth.yourdomain.com
 It never needs your password and changes nothing. Two deeper checks are off by default:
 
 - `--lockout` proves the wrong-password lockout fires. It sends 6 bad passwords, which blocks sign-ins **from the computer you run it on** for 15 minutes, so don't run it right before seeing a client from that computer.
-- `--flood` briefly fills the waiting room to show the anonymous-knock limit. Avoid during a real visit.
+- `--flood` tries to enter the waiting room 12 times to prove one address is cut off at 5. Avoid during a real visit.
 
-The relay check uses UDP 3478 by default; pass `--relay-host` / `--relay-port` if yours differ. A `FAIL` on the relay almost always means UDP 3478 isn't forwarded on the router or allowed in Windows Firewall — the usual cause of calls stuck on "Connecting…".
+The relay check uses UDP 3478 by default; pass `--relay-host` / `--relay-port` if yours differ. The relay is also checked over TCP; a `WARN` there means TCP 3478 isn't forwarded, which only affects clients on networks that block UDP. A `FAIL` on the relay almost always means UDP 3478 isn't forwarded on the router or allowed in Windows Firewall — the usual cause of calls stuck on "Connecting…".
 
 This only sees your server from the outside. It cannot judge the host computer's security (disk encryption, the Windows account, malware) or your password strength; those stay on the checklist above.
 
@@ -254,7 +257,7 @@ Stored in `data/config.json` (created by setup). Restart the server after editin
 | --- | --- | --- |
 | `port` | `3000` | Local port Caddy forwards to |
 | `host` | `127.0.0.1` | Keep this so the unencrypted port is never reachable from outside |
-| `stunPort` | `3478` | UDP port of the built-in connection helper (STUN and relay); `0` turns it off |
+| `stunPort` | `3478` | Port (UDP and TCP) of the built-in connection helper (STUN and relay); `0` turns it off |
 | `builtInRelay` | `true` | Built-in relay on the `stunPort`; `false` leaves only STUN |
 | `relayOnly` | `false` | `true` sends every call through the relay |
 | `lanAddress` | `null` | This computer's network address for the relay; `null` detects it. Set it if the server window prints the wrong one (possible with Hyper-V or a VPN) |

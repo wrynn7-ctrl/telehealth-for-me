@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const configStore = require('./config');
 const stun = require('./stun');
+const { Relay } = require('./turn');
 const totp = require('./totp');
 
 const config = configStore.load();
@@ -20,6 +21,11 @@ const AUDIT_FILE = path.join(configStore.DATA_DIR, 'audit.log');
 const MAX_WAITING = 25;
 const MAX_MEMBERS = 8;
 const MAX_SOCKETS_PER_IP = 10;
+const MAX_SOCKETS_TOTAL = 120; // every page open to this server, all addresses together
+const MAX_HTTP_CONNECTIONS = 400;
+const MAX_WAITING_PER_IP = 5; // people waiting from one internet address (one household)
+const KNOCKS_PER_IP_PER_MIN = 8; // times one address may enter the waiting room in a minute
+const IDENTIFY_SECONDS = 20; // a connection that has not asked to join by then is closed
 const MAX_MESSAGES_PER_10S = 400;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILS_PER_IP = 5;
@@ -631,6 +637,7 @@ function serverDiagnostics() {
     publicAddress,
     addressFromConfig: !!config.lanAddress,
     relaySelfTest: relayCheck,
+    relayTcp: builtInRelay ? (builtInRelay.tcp ? 'on' : 'off') : 'n/a',
     port: config.stunPort,
     adapters: networkAdapters().map((adapter) => `${adapter.name}=${adapter.address}(${adapter.kind}${adapter.route ? ',route' : ''})`),
   };
@@ -638,7 +645,9 @@ function serverDiagnostics() {
 
 function iceConfig() {
   const ice = { stunPort: config.stunPort || 0, turn: null, relay: null, lanHost: lanAddress(), publicHost: publicAddress, relayOnly: !!config.relayOnly, settings: sessionSettings() };
-  if (builtInRelay) ice.relay = { port: config.stunPort, username: builtInRelay.username, credential: builtInRelay.credential };
+  // Each person gets their own relay username and password, which stop
+  // working after a set number of hours.
+  if (builtInRelay) ice.relay = { port: config.stunPort, tcp: builtInRelay.tcp, ...builtInRelay.issueCredentials() };
   const turn = config.turn;
   if (turn && turn.urls && turn.secret) {
     // Short-lived TURN credentials (coturn "use-auth-secret" scheme).
@@ -950,6 +959,17 @@ function handleMessage(ctx, message) {
     if (message.t !== 'knock') return;
     const name = cleanName(message.name);
     if (!name) return sendTo(ctx.ws, { t: 'error', text: 'Please enter your name.' });
+    // One address cannot fill the waiting room or keep re-entering it.
+    const recent = (knocks.get(ctx.ip) || []).filter((time) => Date.now() - time < 60 * 1000);
+    recent.push(Date.now());
+    knocks.set(ctx.ip, recent);
+    let fromHere = 0;
+    for (const person of room.waiting.values()) if (person.ctx.ip === ctx.ip) fromHere++;
+    if (recent.length > KNOCKS_PER_IP_PER_MIN || fromHere >= MAX_WAITING_PER_IP) {
+      if (recent.length === KNOCKS_PER_IP_PER_MIN + 1 || fromHere >= MAX_WAITING_PER_IP) audit('waiting_room_limit', { ip: ctx.ip });
+      sendTo(ctx.ws, { t: 'error', text: 'Too many people have tried to join from your internet connection. Please wait a minute and try again.' });
+      return ctx.ws.close(4004, 'too many from one address');
+    }
     if (room.waiting.size >= MAX_WAITING) {
       sendTo(ctx.ws, { t: 'error', text: 'The waiting room is full. Please try again in a few minutes.' });
       return ctx.ws.close(4004, 'waiting room full');
@@ -1012,6 +1032,7 @@ function handleMessage(ctx, message) {
 // --------------------------------------------------------------- websockets
 const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 const socketsPerIp = new Map();
+const knocks = new Map(); // address -> times it recently entered the waiting room
 
 function handleUpgrade(req, socket, head) {
   const refuse = (status) => {
@@ -1024,6 +1045,8 @@ function handleUpgrade(req, socket, head) {
 
   const ip = clientIp(req);
   if ((socketsPerIp.get(ip) || 0) >= MAX_SOCKETS_PER_IP) return refuse('429 Too Many Requests');
+  // The overall limit never shuts out the provider.
+  if (wss.clients.size >= MAX_SOCKETS_TOTAL && url.searchParams.get('role') !== 'provider') return refuse('503 Service Unavailable');
 
   let role = 'client';
   let sid = null;
@@ -1036,7 +1059,7 @@ function handleUpgrade(req, socket, head) {
 
   wss.handleUpgrade(req, socket, head, (ws) => {
     socketsPerIp.set(ip, (socketsPerIp.get(ip) || 0) + 1);
-    const ctx = { id: crypto.randomBytes(9).toString('base64url'), ws, role, sid, ip, stage: 'new', alive: true, messages: 0, onHost: isHostComputer(req) };
+    const ctx = { id: crypto.randomBytes(9).toString('base64url'), ws, role, sid, ip, stage: 'new', opened: Date.now(), alive: true, messages: 0, onHost: isHostComputer(req) };
     ws.ctx = ctx;
 
     ws.on('pong', () => (ctx.alive = true));
@@ -1067,14 +1090,26 @@ function handleUpgrade(req, socket, head) {
   });
 }
 server.on('upgrade', handleUpgrade);
+server.maxConnections = MAX_HTTP_CONNECTIONS;
 
 // Every 10 seconds: drop dead connections, reset message budgets, and keep
 // the provider's sign-in alive only while their page is actually open.
 setInterval(() => {
+  for (const [ip, times] of knocks) {
+    const recent = times.filter((time) => Date.now() - time < 60 * 1000);
+    if (recent.length) knocks.set(ip, recent);
+    else knocks.delete(ip);
+  }
   for (const ws of wss.clients) {
     const ctx = ws.ctx;
     if (!ctx) continue;
     ctx.messages = 0;
+    // A page connects at the moment someone asks to join, so a connection
+    // that stays silent is not a real visitor.
+    if (ctx.role === 'client' && ctx.stage === 'new' && Date.now() - ctx.opened > IDENTIFY_SECONDS * 1000) {
+      ws.close(4006, 'did not join');
+      continue;
+    }
     if (ctx.role === 'provider') {
       const session = sessions.get(ctx.sid);
       const tooOld = !session || Date.now() - session.created > config.maxSessionHours * 3600 * 1000;
@@ -1107,13 +1142,15 @@ if (config.stunPort) findRoutedAddress().then(startRelay);
 refreshPublicAddress();
 setInterval(refreshPublicAddress, 5 * 60 * 1000).unref();
 
-// The connection helper on UDP 3478. It does two jobs:
+// The connection helper on port 3478 (UDP, and TCP for networks that block
+// UDP). It does two jobs:
 //  - STUN: tells a browser its public address, so two browsers can try to
 //    connect directly.
 //  - TURN: when a direct connection is impossible (most mobile networks, and
 //    this computer talking to its own router), it passes the still-encrypted
 //    audio/video between the two browsers. It cannot see or hear any of it.
-// Only people in the session are given the password for the relay.
+// Only people admitted to the session are given a password for the relay:
+// each their own, and it stops working after some hours (see turn.js).
 function startRelay() {
   const address = lanAddress();
   if (config.builtInRelay === false || !address) {
@@ -1121,20 +1158,15 @@ function startRelay() {
     return console.log(`STUN server listening on UDP ${config.stunPort} (relay off)`);
   }
   try {
-    const Turn = require('node-turn');
-    builtInRelay = { username: 'session', credential: crypto.randomBytes(18).toString('base64url') };
-    const relay = new Turn({
-      listeningPort: config.stunPort,
-      relayIps: [address],
-      minPort: 49160,
-      maxPort: 49999,
-      authMech: 'long-term',
-      realm: 'telehealth',
-      credentials: { [builtInRelay.username]: builtInRelay.credential },
+    const relay = new Relay({
+      address,
+      port: config.stunPort,
+      credentialHours: Math.max(config.maxSessionHours, 1),
       log: (problem) => console.error(`Relay problem: ${problem}`),
     });
     relay.start();
-    console.log(`Connection helper (STUN + relay) listening on UDP ${config.stunPort}, using this computer's address ${address}`);
+    builtInRelay = relay;
+    console.log(`Connection helper (STUN + relay) listening on UDP and TCP ${config.stunPort}, using this computer's address ${address}`);
     for (const adapter of networkAdapters()) {
       const note = adapter.address === address ? 'USED' : adapter.kind === 'real' ? 'not used' : `ignored (${adapter.kind})`;
       console.log(`    network adapter "${adapter.name}" ${adapter.address}${adapter.route ? ' [internet route]' : ''}: ${note}`);
@@ -1196,6 +1228,7 @@ function startLanTest() {
 
   const lan = https.createServer({ key: cert.key, cert: cert.cert, minVersion: 'TLSv1.2' }, handleRequest);
   lan.on('upgrade', handleUpgrade);
+  lan.maxConnections = MAX_HTTP_CONNECTIONS;
   lan.on('error', (err) => console.error(`Local network test could not start on port ${port}: ${err.message}`));
   lan.listen(port, '0.0.0.0', () => {
     console.log('\nLocal network test is ON. On another device on this network, open:');

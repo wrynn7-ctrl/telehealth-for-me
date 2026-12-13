@@ -352,7 +352,12 @@ class Call {
     const hosts = local && ice.lanHost ? [ice.lanHost] : [...new Set([location.hostname, ice.publicHost].filter(Boolean))];
     const servers = [];
     if (ice.stunPort) servers.push({ urls: hosts.map((host) => `stun:${host}:${ice.stunPort}`) });
-    if (ice.relay) servers.push({ urls: hosts.map((host) => `turn:${host}:${ice.relay.port}?transport=udp`), username: ice.relay.username, credential: ice.relay.credential });
+    if (ice.relay) {
+      // UDP is tried first; TCP is the fallback for networks that block UDP.
+      const transports = ice.relay.tcp ? ['udp', 'tcp'] : ['udp'];
+      const urls = transports.flatMap((transport) => hosts.map((host) => `turn:${host}:${ice.relay.port}?transport=${transport}`));
+      servers.push({ urls, username: ice.relay.username, credential: ice.relay.credential });
+    }
     if (ice.turn) servers.push(ice.turn);
     this.iceServers = servers;
     this.relayOnly = !!ice.relayOnly;

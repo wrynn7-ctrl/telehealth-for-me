@@ -33,16 +33,17 @@ Design note: before someone is admitted there is no browser-to-browser connectio
 - [ ] **Backup phone number on failure** (S). If the call cannot connect, show the client the number to ring.
 
 ### Reliability
-- [ ] **Relay over TCP port 443** (L). The built-in relay is UDP only. Hospital, school and some corporate networks block UDP entirely, so those clients cannot connect at all today. This is the largest reliability gap.
-- [ ] **Replace the relay component** (M). The current one (`node-turn`) is unmaintained. coturn is the standard and also solves the item above.
+- [x] **Relay over TCP** (L). The relay now listens on TCP 3478 as well as UDP, so clients on networks that block UDP can connect.
+- [ ] **Relay on port 443** (L). A few networks only let web traffic (ports 80 and 443) out. Reaching those needs the relay to share port 443 with Caddy (a custom Caddy build) or a second internet address.
+- [x] **Replace the relay component** (M). The unmaintained `node-turn` library is gone; the relay is now part of this project (`server/turn.js`), with no extra program to install. coturn was the first choice but has no official Windows build.
 - [ ] **Built-in dynamic DNS updater** (M). Keep the domain pointed at a changing home address without a separate program.
 - [ ] **Server-offline alert** (S). A phone notification if the server stops or the domain stops resolving.
 - [ ] **Update check** (S). Tell the provider when a newer version exists.
 
 ### Security (from the earlier review)
-- [ ] **Limit waiting-room knocks** (S). Stop one address from filling the waiting room with fake entries.
-- [ ] **Rotate the relay password per session** (S). Today everyone admitted shares one until the next restart.
-- [ ] **Cap total connections** (S).
+- [x] **Limit waiting-room knocks** (S). One address can have 5 people waiting and enter 8 times a minute.
+- [x] **Relay password per person** (S). Everyone gets their own relay username and password, which expire after `maxSessionHours`.
+- [x] **Cap total connections** (S). 120 open pages at most, silent connections closed after about 20 seconds.
 - [ ] **Optional per-appointment links** (M). One-time links that expire, for providers who want them.
 - [ ] **Independent security review** (L, costs money). Worth doing before recommending this to other clinicians.
 
