@@ -24,6 +24,7 @@
     $('locationAsk').hidden = true;
     $('askBox').hidden = true;
     $('callBanner').hidden = true;
+    stopConnecting();
     closeDeviceTest();
     document.title = BASE_TITLE;
     $('doneTitle').textContent = title;
@@ -92,6 +93,54 @@
     $('locationAsk').hidden = false;
     $('locationYes').focus();
   }
+  // ------------------------------------------------ connecting to the call
+  // After being admitted, a pop-up stays up until the call to the provider
+  // connects. If that takes too long, it changes to ask the person to try
+  // again and, failing that, to phone the practice.
+  let connecting = false;
+  let troubleTimer = null;
+
+  function startConnecting(info) {
+    if (!info) return;
+    connecting = true;
+    $('connectTitle').textContent = 'Connecting…';
+    $('connectText').textContent = info.message;
+    $('connectCall').hidden = true;
+    $('connectRetry').hidden = true;
+    $('connectBox').hidden = false;
+    clearTimeout(troubleTimer);
+    troubleTimer = setTimeout(() => {
+      if (!connecting) return;
+      $('connectTitle').textContent = 'Trouble connecting';
+      $('connectText').textContent = 'Sorry, we are having trouble starting the session. Please try again.';
+      if (info.phone) {
+        $('connectPhone').textContent = info.phone;
+        $('connectPhone').href = `tel:${info.phone.replace(/[^0-9+*#]/g, '')}`;
+        $('connectName').textContent = info.name;
+        $('connectCall').hidden = false;
+      }
+      $('connectRetry').hidden = false;
+      $('connectRetry').focus();
+    }, info.seconds * 1000);
+    checkConnected();
+  }
+
+  function checkConnected() {
+    if (!connecting || !call) return;
+    const peers = [...call.peers.values()];
+    // Connected means the provider can be seen and heard (or, if the provider's
+    // page is briefly away, anyone else in the session).
+    const provider = peers.find((peer) => peer.role === 'provider');
+    if (provider ? provider.connected : peers.some((peer) => peer.connected)) stopConnecting();
+  }
+
+  function stopConnecting() {
+    connecting = false;
+    clearTimeout(troubleTimer);
+    $('connectBox').hidden = true;
+  }
+  $('connectRetry').addEventListener('click', () => location.reload());
+
   // ---------------------------------------------- provider's session controls
   let selfId = null; // this person's id in the session
   let bannerTimer = null;
@@ -369,6 +418,7 @@
     call = new Call({
       send: (message) => socket && socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(message)),
       onChange: () => {
+        checkConnected();
         if (view) view.render();
         renderWaitControls();
       },
@@ -433,6 +483,7 @@
         closeDeviceTest();
         view = new CallView($('call'), call, { selfName: name });
         selfId = message.self;
+        startConnecting(message.connect);
         $('preview').srcObject = null;
         show('call');
         for (const peer of message.peers) call.addPeer(peer, true);

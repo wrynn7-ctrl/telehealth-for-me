@@ -495,6 +495,7 @@
         if (message.clientLink) $('clientLink').value = message.clientLink;
         serverDiag = message.diag || null;
         $('waitHeading').value = message.waitingHeading || '';
+        showConnection(message.connection);
         quickMessage = message.waitingMessage || '';
         $('quickMessage').value = quickMessage;
         if (message.pageIdleMinutes > 0) idleSignOutMs = message.pageIdleMinutes * 60 * 1000;
@@ -588,6 +589,10 @@
       case 'waiting-heading':
         $('waitHeading').value = message.text;
         $('waitHeadingSaved').textContent = 'Saved.';
+        break;
+      case 'connection-settings':
+        showConnection(message.connection);
+        $('connectSaved').textContent = 'Saved.';
         break;
       case 'waiting-message':
         quickMessage = message.text;
@@ -695,6 +700,21 @@
       $('detailsText').select();
     }
   });
+  // Connection settings: the connecting message and the backup contact.
+  function showConnection(connection) {
+    if (!connection) return;
+    $('connectMessage').value = connection.raw.message;
+    $('connectMessage').placeholder = connection.defaults.message;
+    $('contactName').value = connection.raw.name;
+    $('contactName').placeholder = connection.defaults.name;
+    $('contactPhone').value = connection.raw.phone;
+    $('troubleSeconds').value = connection.raw.seconds;
+  }
+  $('connectSave').addEventListener('click', () => {
+    $('connectSaved').textContent = '';
+    send({ t: 'set-connection', message: $('connectMessage').value, name: $('contactName').value, phone: $('contactPhone').value, seconds: Number($('troubleSeconds').value) });
+  });
+
   $('waitHeadingSave').addEventListener('click', () => {
     $('waitHeadingSaved').textContent = '';
     send({ t: 'set-waiting-heading', text: $('waitHeading').value });

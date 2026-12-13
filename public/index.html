@@ -106,6 +106,15 @@
     </div>
   </main>
 
+  <div id="connectBox" class="overlay" hidden>
+    <div class="card" role="dialog" aria-labelledby="connectTitle" aria-live="polite">
+      <h1 id="connectTitle">Connecting…</h1>
+      <p id="connectText"></p>
+      <p id="connectCall" hidden>If you are unable to connect after 3 tries, please call <a id="connectPhone"></a> to speak with <span id="connectName"></span> directly.</p>
+      <button type="button" id="connectRetry" class="primary" hidden>Try again</button>
+    </div>
+  </div>
+
   <div id="callBanner" class="call-banner" role="status" hidden></div>
 
   <div id="askBox" class="overlay" hidden>

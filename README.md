@@ -161,6 +161,23 @@ If red and green are hard to tell apart, open **Settings** and turn on **High-vi
 
 The audit log notes that a participant was muted, had their camera turned off, or was asked to turn something on. As always, no names are written.
 
+## If a client's call will not connect
+
+After you admit someone, they see a pop-up while their call connects: "Connecting to (your name), thank you for your patience." It closes by itself as soon as they can see and hear you.
+
+If the call has still not connected after 30 seconds, the pop-up changes to:
+
+> Sorry, we are having trouble starting the session. Please try again. If you are unable to connect after 3 tries, please call (number) to speak with (name) directly.
+
+with a **Try again** button that takes them back to the start to rejoin. On a phone, the number can be tapped to call.
+
+Under **Settings → Connection settings** you can change:
+
+- the connecting message (leave it empty for the standard one);
+- who to call (leave it empty to use your name; a group practice might put "the front desk" or "technical support");
+- their phone number (with no number, clients are only asked to try again);
+- how many seconds to wait before the troubleshooting message appears (10 to 300).
+
 ## Session timer
 
 A small timer in the top right corner of your video area counts up from the moment you admit the first client, and disappears when the last client leaves or you end the session. Only you see it. Refreshing the provider page does not reset it, and admitting more people to a group does not restart it.

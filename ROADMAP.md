@@ -30,7 +30,7 @@ Design note: before someone is admitted there is no browser-to-browser connectio
 - [ ] **Raise hand** (S). A "raise hand" button for clients in group sessions.
 - [ ] **Do not disturb** (S). Silence waiting-room chimes during a session while still showing the count.
 - [ ] **Private chat in groups** (M). Message one participant instead of everyone.
-- [ ] **Backup phone number on failure** (S). If the call cannot connect, show the client the number to ring.
+- [x] **Backup phone number on failure** (S). A pop-up while the call connects; if it has not connected after a set time, the client is asked to try again and, after 3 tries, to call a contact. Message, contact name, phone number and wait are under Settings → Connection settings.
 
 ### Reliability
 - [x] **Relay over TCP** (L). The relay now listens on TCP 3478 as well as UDP, so clients on networks that block UDP can connect.

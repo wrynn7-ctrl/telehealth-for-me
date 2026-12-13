@@ -60,7 +60,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; }
 
 label { display: block; font-weight: 600; margin-bottom: 0.25rem; }
-input[type="text"], input[type="password"] {
+input[type="text"], input[type="password"], input[type="tel"], input[type="number"] {
   width: 100%;
   min-height: 44px;
   padding: 0 0.75rem;

@@ -147,6 +147,20 @@
       <button id="quickSave" type="button">Save message</button>
       <span id="quickSaved" class="fine" role="status"></span>
 
+      <h2 class="settings-head">Connection settings</h2>
+      <label for="connectMessage">Message while a client's call is connecting</label>
+      <input id="connectMessage" type="text" maxlength="200" autocomplete="off">
+      <p class="fine">Shown in a pop-up after you admit someone, until their call connects. Leave it empty for the standard message.</p>
+      <label for="contactName">Who to call if the call will not connect</label>
+      <input id="contactName" type="text" maxlength="60" autocomplete="off">
+      <label for="contactPhone">Their phone number</label>
+      <input id="contactPhone" type="tel" maxlength="30" autocomplete="off" placeholder="555-555-5555">
+      <label for="troubleSeconds">Seconds to wait before showing the troubleshooting message</label>
+      <input id="troubleSeconds" type="number" min="10" max="300" step="5">
+      <p class="fine">If a client's call has not connected by then, they are asked to try again and, after 3 tries, to call this number. With no phone number, they are only asked to try again.</p>
+      <button id="connectSave" type="button">Save connection settings</button>
+      <span id="connectSaved" class="fine" role="status"></span>
+
       <h2 class="settings-head">Troubleshooting</h2>
       <p class="fine">If video will not connect, show the details while the problem is happening and send them to whoever is helping you. They contain network addresses but no names.</p>
       <button id="detailsShow" type="button">Show connection details</button>

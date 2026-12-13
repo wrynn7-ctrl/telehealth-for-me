@@ -752,6 +752,20 @@ function waitingHeading() {
   return cleanText(typeof config.waitingHeading === 'string' ? config.waitingHeading : '', 120) || 'You are in the waiting room';
 }
 
+// What a client is shown while their call connects, and whom to phone if it
+// will not. `raw` is what the provider typed; `shown` is what clients get.
+function connectionSettings() {
+  const text = (value, max) => cleanText(typeof value === 'string' ? value : '', max);
+  const phone = text(config.contactPhone, 30).replace(/[^0-9+()\-. xX#*]/g, '').trim();
+  const seconds = Math.min(Math.max(Math.round(Number(config.troubleSeconds)) || 30, 10), 300);
+  const raw = { message: text(config.connectingMessage, 200), name: text(config.contactName, 60), phone, seconds };
+  return {
+    raw,
+    defaults: { message: `Connecting to ${config.providerName}, thank you for your patience.`, name: config.providerName },
+    shown: { message: raw.message || `Connecting to ${config.providerName}, thank you for your patience.`, name: raw.name || config.providerName, phone, seconds },
+  };
+}
+
 function waitingMessage() {
   return cleanText(typeof config.waitingMessage === 'string' ? config.waitingMessage : '', WAIT_QUICK_TEXT);
 }
@@ -812,7 +826,7 @@ function joinAsProvider(ctx) {
   room.members.set(member.id, member);
   room.provider = member;
   ctx.stage = 'member';
-  sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers, pageIdleMinutes: config.pageIdleMinutes, clientLink: clientLink(), diag: serverDiagnostics(), waitingMessage: waitingMessage(), waitingHeading: waitingHeading() });
+  sendTo(ctx.ws, { t: 'hello', self: member.id, name: member.name, ice: iceConfig(), peers, pageIdleMinutes: config.pageIdleMinutes, clientLink: clientLink(), diag: serverDiagnostics(), waitingMessage: waitingMessage(), waitingHeading: waitingHeading(), connection: connectionSettings() });
   broadcast({ t: 'peer-joined', peer: publicMember(member) }, member.id);
   pushWaitingList();
   syncSessionClock();
@@ -833,7 +847,7 @@ function handleProviderCommand(ctx, message) {
       const peers = [...room.members.values()].map(publicMember);
       room.members.set(member.id, member);
       person.ctx.stage = 'member';
-      sendTo(member.ws, { t: 'admitted', self: member.id, ice: iceConfig(), peers });
+      sendTo(member.ws, { t: 'admitted', self: member.id, ice: iceConfig(), peers, connect: connectionSettings().shown });
       broadcast({ t: 'peer-joined', peer: publicMember(member) }, member.id);
       pushWaitingList();
       audit('admitted', { person: member.id });
@@ -922,6 +936,20 @@ function handleProviderCommand(ctx, message) {
       configStore.save(config);
       audit('setting_changed', { setting: 'waitingMessage' });
       sendTo(ctx.ws, { t: 'waiting-message', text: config.waitingMessage });
+      return;
+    }
+    case 'set-connection': {
+      // The connecting message, and the contact shown if a call will not connect.
+      for (const key of ['message', 'name', 'phone']) if (typeof message[key] !== 'string') return;
+      config.connectingMessage = message.message;
+      config.contactName = message.name;
+      config.contactPhone = message.phone;
+      config.troubleSeconds = Number(message.seconds) || 30;
+      const cleaned = connectionSettings();
+      Object.assign(config, { connectingMessage: cleaned.raw.message, contactName: cleaned.raw.name, contactPhone: cleaned.raw.phone, troubleSeconds: cleaned.raw.seconds });
+      configStore.save(config);
+      audit('setting_changed', { setting: 'connection' });
+      sendTo(ctx.ws, { t: 'connection-settings', connection: cleaned });
       return;
     }
     case 'set-waiting-heading': {

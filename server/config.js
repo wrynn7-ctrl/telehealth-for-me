@@ -41,6 +41,10 @@ const DEFAULTS = {
   waitingMessage: 'I will be with you in about 5 minutes. Thank you for your patience.',
   // Heading clients see at the top of the waiting room. Also in Settings.
   waitingHeading: 'Welcome to the Copper Beech Counseling waiting room.',
+  connectingMessage: '', // shown to a client while the call connects; empty uses "Connecting to <provider>, thank you for your patience."
+  contactName: '', // who to call if the call will not connect; empty uses the provider's name
+  contactPhone: '', // their phone number; empty leaves the phone sentence out
+  troubleSeconds: 30, // how long a client waits before being shown the troubleshooting message
   providerName: 'Provider',
   // An open provider page signs itself out after this many minutes with no
   // mouse, keyboard or touch activity, nobody in session and nobody waiting.
