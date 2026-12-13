@@ -22,6 +22,8 @@
     $('waitMessages').replaceChildren();
     $('waitMessages').hidden = true;
     $('locationAsk').hidden = true;
+    $('askBox').hidden = true;
+    $('callBanner').hidden = true;
     closeDeviceTest();
     document.title = BASE_TITLE;
     $('doneTitle').textContent = title;
@@ -90,6 +92,35 @@
     $('locationAsk').hidden = false;
     $('locationYes').focus();
   }
+  // ---------------------------------------------- provider's session controls
+  let selfId = null; // this person's id in the session
+  let bannerTimer = null;
+
+  function banner(text) {
+    $('callBanner').textContent = text;
+    $('callBanner').hidden = false;
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => ($('callBanner').hidden = true), 8000);
+  }
+
+  // The provider cannot turn a microphone or camera on; they can only ask.
+  let asking = null;
+  function askToTurnOn(what) {
+    asking = what;
+    $('askTitle').textContent = what === 'mic' ? 'Unmute your microphone?' : 'Turn on your camera?';
+    $('askText').textContent = what === 'mic' ? 'Your provider is asking you to unmute.' : 'Your provider is asking you to turn your camera on.';
+    $('askYes').textContent = what === 'mic' ? 'Unmute' : 'Turn on camera';
+    $('callBanner').hidden = true;
+    $('askBox').hidden = false;
+    $('askYes').focus();
+  }
+  $('askYes').addEventListener('click', () => {
+    if (call && asking === 'mic') call.setMic(true);
+    if (call && asking === 'camera') call.setCamera(true);
+    $('askBox').hidden = true;
+  });
+  $('askNo').addEventListener('click', () => ($('askBox').hidden = true));
+
   function answerLocation(answer) {
     if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ t: 'location', ...answer }));
   }
@@ -374,6 +405,20 @@
       case 'wait-msg':
         showWaitingMessage(message);
         break;
+      case 'locks':
+        // The provider muted someone or turned a camera off (or lifted that).
+        if (message.id === selfId) {
+          const before = call.locks;
+          call.applyLocks(message.locks);
+          if (message.locks.audio && !before.audio) banner('Your provider muted your microphone.');
+          if (message.locks.video && !before.video) banner('Your provider turned off your camera.');
+        } else {
+          call.setPeerLocks(message.id, message.locks);
+        }
+        break;
+      case 'ask':
+        askToTurnOn(message.what);
+        break;
       case 'location-request':
         askLocation();
         break;
@@ -387,6 +432,7 @@
         call.setIce(message.ice);
         closeDeviceTest();
         view = new CallView($('call'), call, { selfName: name });
+        selfId = message.self;
         $('preview').srcObject = null;
         show('call');
         for (const peer of message.peers) call.addPeer(peer, true);

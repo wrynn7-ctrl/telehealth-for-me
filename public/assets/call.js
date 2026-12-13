@@ -40,6 +40,38 @@ function fullerVoice(sdp) {
   });
 }
 
+// Microphone and camera pictures for the provider's buttons on a client's
+// picture. A diagonal line is drawn across when it is off, so the state can
+// be told by shape as well as by colour.
+function controlIcon(what) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const shape = document.createElementNS(NS, 'path');
+  shape.setAttribute(
+    'd',
+    what === 'mic'
+      ? 'M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z'
+      : 'M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z',
+  );
+  const slash = document.createElementNS(NS, 'line');
+  slash.setAttribute('class', 'slash');
+  slash.setAttribute('x1', '4');
+  slash.setAttribute('y1', '4');
+  slash.setAttribute('x2', '20');
+  slash.setAttribute('y2', '20');
+  svg.append(shape, slash);
+  return svg;
+}
+
+function setControl(button, on, label) {
+  button.classList.toggle('on', on);
+  button.classList.toggle('off', !on);
+  button.setAttribute('aria-label', label);
+  button.title = label;
+}
+
 // Turns the browser's camera names into ones a person can choose from.
 // Phones report names like "camera2 1, facing front"; webcams often carry a
 // hardware code such as "(046d:0825)" on the end.
@@ -79,6 +111,7 @@ class Call {
     this.onChange = onChange || (() => {});
     // Session settings chosen by the provider (see Settings on their page).
     this.settings = { videoCodec: 'vp9', noiseSuppression: true, echoCancellation: true };
+    this.locks = { audio: false, video: false }; // set by the provider during a session
     this.onChat = () => {}; // set by CallView; called when the chat changes
     this.messages = []; // chat lives only in this page's memory
     this.peers = new Map();
@@ -365,6 +398,7 @@ class Call {
   setMic(on) {
     const track = this.track('audio');
     if (!track) return;
+    if (on && this.locks.audio) return; // muted by the provider
     track.enabled = on;
     this.state.audio = on;
     this.announce();
@@ -373,13 +407,34 @@ class Call {
   setCamera(on) {
     const track = this.track('video');
     if (!track) return;
+    if (on && this.locks.video) return; // turned off by the provider
     track.enabled = on;
     this.state.video = on;
     this.announce();
   }
 
+  // The provider muted this person or turned their camera off (or lifted
+  // that). While a block is in place the matching button does nothing.
+  applyLocks(locks) {
+    this.locks = { audio: !!locks.audio, video: !!locks.video };
+    if (this.locks.audio && this.state.audio) this.setMic(false);
+    if (this.locks.video) {
+      if (this.state.video) this.setCamera(false);
+      this.stopScreen();
+    }
+    this.onChange();
+  }
+
+  setPeerLocks(id, locks) {
+    const peer = this.peers.get(id);
+    if (!peer) return;
+    peer.locks = { audio: !!locks.audio, video: !!locks.video };
+    this.onChange();
+  }
+
   async startScreen() {
     if (this.screenTrack) return;
+    if (this.locks.video) return;
     let stream;
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15 } }, audio: false });
@@ -414,6 +469,7 @@ class Call {
       name: info.name,
       role: info.role,
       state: info.state || { audio: true, video: true, screen: false },
+      locks: info.locks || { audio: false, video: false },
       pc,
       initiator,
       pendingIce: [],
@@ -808,6 +864,7 @@ class Call {
     if (this.local) for (const track of this.local.getTracks()) track.stop();
     this.local = null;
     this.state = { audio: false, video: false, screen: false };
+    this.locks = { audio: false, video: false };
     this.clearChat();
   }
 }
@@ -825,7 +882,11 @@ class CallView {
   // [data-stage], [data-stage-video], [data-stage-label], [data-tiles],
   // [data-mic], [data-camera], [data-share], [data-sound], [data-selfview],
   // [data-quality]
-  constructor(root, call, { selfName }) {
+  // `controls`, given on the provider's page only, adds a microphone and a
+  // camera button to each client's picture: { force(id, what), ask(id, what) }.
+  constructor(root, call, { selfName, controls }) {
+    this.controls = controls || null;
+    this.notes = new Map(); // short-lived messages shown on a person's picture
     this.root = root;
     this.call = call;
     this.selfName = selfName;
@@ -885,7 +946,7 @@ class CallView {
     });
   }
 
-  makeTile(id, name, isSelf) {
+  makeTile(id, name, isSelf, role) {
     const tile = document.createElement('div');
     tile.className = 'tile' + (isSelf ? ' tile-self' : '');
     const video = document.createElement('video');
@@ -901,6 +962,37 @@ class CallView {
     const status = document.createElement('div');
     status.className = 'tile-status';
     tile.append(video, avatar, label, status);
+    let buttons = null;
+    if (this.controls && !isSelf && role === 'client') {
+      // Small round buttons: green while on, red while off. Pressing a green
+      // one turns that off for the person; pressing a red one asks them to
+      // turn it back on, which only they can do.
+      const bar = document.createElement('div');
+      bar.className = 'tile-controls';
+      buttons = {};
+      for (const what of ['mic', 'camera']) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'tile-control';
+        button.append(controlIcon(what));
+        for (const type of ['click', 'keydown', 'pointerdown']) button.addEventListener(type, (event) => event.stopPropagation());
+        button.addEventListener('click', () => {
+          const peer = this.call.peers.get(id);
+          if (!peer) return;
+          const on = what === 'mic' ? peer.state.audio && !peer.locks.audio : peer.state.video && !peer.locks.video;
+          const thing = what === 'mic' ? 'unmute' : 'start their camera';
+          if (on) this.controls.force(id, what);
+          else {
+            this.controls.ask(id, what);
+            this.note(id, `Asked to ${thing}`);
+          }
+        });
+        buttons[what] = button;
+        bar.append(button);
+      }
+      tile.append(bar);
+      tile.classList.add('has-controls');
+    }
     // Click (or Enter) on a person to show them large; again to go back.
     tile.tabIndex = 0;
     tile.setAttribute('role', 'button');
@@ -920,7 +1012,7 @@ class CallView {
       toggle();
     });
     this.q('tiles').append(tile);
-    const entry = { tile, video, avatar, label, status };
+    const entry = { tile, video, avatar, label, status, buttons };
     this.tiles.set(id, entry);
     return entry;
   }
@@ -1009,6 +1101,16 @@ class CallView {
     tile.style.top = `${PIP_MARGIN + this.pipPos.y * freeY}px`;
     tile.style.right = 'auto';
     tile.style.bottom = 'auto';
+  }
+
+  // Shows a short message on someone's picture for a few seconds.
+  note(id, text) {
+    this.notes.set(id, text);
+    this.render();
+    setTimeout(() => {
+      if (this.notes.get(id) === text) this.notes.delete(id);
+      this.render();
+    }, 4000);
   }
 
   openMenu(yes) {
@@ -1157,15 +1259,27 @@ class CallView {
     // Everyone else.
     let sharer = null;
     for (const peer of call.peers.values()) {
-      const entry = this.tiles.get(peer.id) || this.makeTile(peer.id, peer.name, false);
+      const entry = this.tiles.get(peer.id) || this.makeTile(peer.id, peer.name, false, peer.role);
+      const locks = peer.locks || {};
       if (entry.video.srcObject !== peer.media) {
         entry.video.srcObject = peer.media;
         this.play(entry.video);
       }
       entry.label.textContent = `${peer.name}${this.sizeOf(entry.video, peer.state.video)}`;
-      entry.tile.classList.toggle('no-video', !peer.state.video);
-      entry.status.textContent = !peer.connected ? 'Connecting…' : peer.state.audio ? '' : 'Muted';
-      if (peer.state.screen && !sharer) sharer = peer;
+      // When the provider has muted someone or turned their camera off, every
+      // device in the session also stops playing that sound or picture
+      // itself, so it holds even if that person's own page misbehaves.
+      const micOn = peer.state.audio && !locks.audio;
+      const cameraOn = peer.state.video && !locks.video;
+      entry.video.muted = !!locks.audio;
+      entry.tile.classList.toggle('no-video', !cameraOn);
+      const note = this.notes.get(peer.id);
+      entry.status.textContent = !peer.connected ? 'Connecting…' : note ? note : micOn ? '' : locks.audio ? 'Muted by provider' : 'Muted';
+      if (entry.buttons) {
+        setControl(entry.buttons.mic, micOn, micOn ? `Mute ${peer.name}` : `Ask ${peer.name} to unmute`);
+        setControl(entry.buttons.camera, cameraOn, cameraOn ? `Turn off ${peer.name}'s camera` : `Ask ${peer.name} to start their camera`);
+      }
+      if (peer.state.screen && !locks.video && !sharer) sharer = peer;
     }
 
     // The large area above the tiles: a shared screen if there is one,
@@ -1181,8 +1295,8 @@ class CallView {
     } else if (this.pinned) {
       const peer = call.peers.get(this.pinned);
       const name = peer ? peer.name : `${this.selfName} (you)`;
-      const videoOn = peer ? peer.state.video : call.state.video;
-      source = peer ? peer.media : call.local;
+      const videoOn = peer ? peer.state.video && !(peer.locks || {}).video : call.state.video;
+      source = peer ? (videoOn ? peer.media : null) : call.local;
       label = [label, videoOn ? name : `${name} – camera off`].filter(Boolean).join(' · ');
     }
     if (stageVideo.srcObject !== source) {
@@ -1204,19 +1318,20 @@ class CallView {
 
     // Buttons.
     const mic = this.q('mic');
-    mic.disabled = !call.track('audio');
-    mic.textContent = call.state.audio ? 'Mute' : 'Unmute';
+    mic.disabled = !call.track('audio') || call.locks.audio;
+    mic.textContent = call.locks.audio ? 'Muted by provider' : call.state.audio ? 'Mute' : 'Unmute';
     mic.classList.toggle('off', !call.state.audio);
     mic.setAttribute('aria-pressed', String(!call.state.audio));
     const camera = this.q('camera');
-    camera.disabled = !call.track('video');
-    camera.textContent = call.state.video ? 'Stop camera' : 'Start camera';
+    camera.disabled = !call.track('video') || call.locks.video;
+    camera.textContent = call.locks.video ? 'Camera off by provider' : call.state.video ? 'Stop camera' : 'Start camera';
     camera.classList.toggle('off', !call.state.video);
     camera.setAttribute('aria-pressed', String(!call.state.video));
     // A back camera shows the room as it is; only the front one is mirrored.
     const selfTile = this.tiles.get('self');
     if (selfTile) selfTile.tile.classList.toggle('rear', call.rearCamera());
     const share = this.q('share');
+    share.disabled = call.locks.video;
     share.textContent = call.state.screen ? 'Stop sharing' : 'Share screen';
     share.classList.toggle('on', call.state.screen);
   }

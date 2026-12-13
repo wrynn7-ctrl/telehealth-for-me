@@ -26,7 +26,8 @@ Design note: before someone is admitted there is no browser-to-browser connectio
 - [ ] **Connection quality indicator** (M). Show when someone's connection is weak, and say whose.
 - [ ] **Audio-only fallback** (M). On a poor connection, drop video automatically and keep the voice.
 - [ ] **Rejoin without re-admitting** (M). A client who drops for a few seconds comes straight back instead of returning to the waiting room.
-- [ ] **Provider controls for groups** (S). Mute a participant or turn off their camera, and a "raise hand" button for clients.
+- [x] **Provider controls** (S). Round microphone and camera buttons on each client's picture: green while on, red while off. The provider can mute someone or turn their camera off, and can ask them to turn it back on, but can never turn it on for them. A "High-visibility buttons" setting helps with colour blindness.
+- [ ] **Raise hand** (S). A "raise hand" button for clients in group sessions.
 - [ ] **Do not disturb** (S). Silence waiting-room chimes during a session while still showing the count.
 - [ ] **Private chat in groups** (M). Message one participant instead of everyone.
 - [ ] **Backup phone number on failure** (S). If the call cannot connect, show the client the number to ring.

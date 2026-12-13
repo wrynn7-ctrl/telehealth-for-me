@@ -106,6 +106,17 @@
     </div>
   </main>
 
+  <div id="callBanner" class="call-banner" role="status" hidden></div>
+
+  <div id="askBox" class="overlay" hidden>
+    <div class="card" role="dialog" aria-labelledby="askTitle">
+      <h1 id="askTitle"></h1>
+      <p id="askText"></p>
+      <button type="button" id="askYes" class="primary"></button>
+      <button type="button" id="askNo">Not now</button>
+    </div>
+  </div>
+
   <div id="locationAsk" class="overlay" hidden>
     <div class="card" role="dialog" aria-labelledby="locationTitle">
       <h1 id="locationTitle">Share your location?</h1>

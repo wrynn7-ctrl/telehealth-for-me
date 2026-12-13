@@ -447,7 +447,7 @@ function sendTo(ws, message) {
 }
 
 function publicMember(member) {
-  return { id: member.id, name: member.name, role: member.role, state: member.state };
+  return { id: member.id, name: member.name, role: member.role, state: member.state, locks: member.locks || { audio: false, video: false } };
 }
 
 function broadcast(message, exceptId) {
@@ -854,6 +854,38 @@ function handleProviderCommand(ctx, message) {
     case 'end':
       endSession('provider');
       return;
+    case 'force': {
+      // Mute a participant or turn their camera off. It stays off until the
+      // provider asks them to turn it back on; the provider can never turn
+      // someone's microphone or camera on.
+      const member = room.members.get(message.id);
+      if (!member || member.role !== 'client' || !['mic', 'camera'].includes(message.what)) return;
+      member.locks = { audio: false, video: false, ...member.locks };
+      if (message.what === 'mic') {
+        member.locks.audio = true;
+        member.state = { ...member.state, audio: false };
+      } else {
+        member.locks.video = true;
+        member.state = { ...member.state, video: false, screen: false };
+      }
+      broadcast({ t: 'locks', id: member.id, locks: member.locks });
+      broadcast({ t: 'state', id: member.id, state: member.state }, member.id);
+      audit(message.what === 'mic' ? 'participant_muted' : 'participant_camera_stopped', { person: member.id });
+      return;
+    }
+    case 'ask': {
+      // Ask a participant to unmute or start their camera. This lifts the
+      // provider's block; the participant decides whether to do it.
+      const member = room.members.get(message.id);
+      if (!member || member.role !== 'client' || !['mic', 'camera'].includes(message.what)) return;
+      member.locks = { audio: false, video: false, ...member.locks };
+      if (message.what === 'mic') member.locks.audio = false;
+      else member.locks.video = false;
+      broadcast({ t: 'locks', id: member.id, locks: member.locks });
+      sendTo(member.ws, { t: 'ask', what: message.what });
+      audit(message.what === 'mic' ? 'asked_to_unmute' : 'asked_to_start_camera', { person: member.id });
+      return;
+    }
     case 'request-location': {
       // Ask one client (waiting or in session) to share where they are.
       const person = findClient(message.id);
@@ -968,7 +1000,10 @@ function handleMessage(ctx, message) {
     return sendTo(target.ws, { t: 'signal', from: self.id, data: message.data });
   }
   if (message.t === 'state') {
-    self.state = { audio: !!message.audio, video: !!message.video, screen: !!message.screen };
+    // Someone the provider has muted or whose camera the provider turned off
+    // cannot report themselves as back on.
+    const locks = self.locks || {};
+    self.state = { audio: !!message.audio && !locks.audio, video: !!message.video && !locks.video, screen: !!message.screen && !locks.video };
     return broadcast({ t: 'state', id: self.id, state: self.state }, self.id);
   }
   if (ctx.role === 'provider') handleProviderCommand(ctx, message);

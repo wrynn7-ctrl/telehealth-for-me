@@ -148,6 +148,19 @@ On a computer, the arrow tab halfway down the edge of the left panel hides it, s
 - A security alert brings the panel back by itself.
 - The choice is remembered on that computer.
 
+## Muting a client or turning off their camera
+
+During a session, each client's picture on your screen has two small round buttons in its top-left corner: a microphone and a camera. They are **green** while that is on and **red with a line through it** while it is off.
+
+- **Press a green button** to mute that person or turn their camera off straight away. They see a message saying you did it, and they cannot turn it back on themselves. Turning a camera off also stops their screen share. Everyone else's device stops playing that person's sound or picture as well.
+- **Press a red button** to ask them to turn it back on. They get a question on their screen ("Your provider is asking you to unmute") and choose **Unmute** or **Not now**. You can never switch someone's microphone or camera on for them; only they can.
+
+Once you have asked, the block is lifted, so they can also turn it back on later with their own button. If a client muted themselves, the button is red too, and pressing it asks them in the same way. Clients do not have these buttons and cannot mute each other.
+
+If red and green are hard to tell apart, open **Settings** and turn on **High-visibility buttons**. The buttons become larger and as vivid as possible, with a bold line through anything that is off. This is remembered on that device.
+
+The audit log notes that a participant was muted, had their camera turned off, or was asked to turn something on. As always, no names are written.
+
 ## Session timer
 
 A small timer in the top right corner of your video area counts up from the moment you admit the first client, and disappears when the last client leaves or you end the session. Only you see it. Refreshing the provider page does not reset it, and admitting more people to a group does not restart it.

@@ -500,7 +500,16 @@
         if (message.pageIdleMinutes > 0) idleSignOutMs = message.pageIdleMinutes * 60 * 1000;
         call.setIce(message.ice);
         showSettings();
-        if (!view) view = new CallView($('call'), call, { selfName: message.name });
+        if (!view) {
+          view = new CallView($('call'), call, {
+            selfName: message.name,
+            // The round microphone and camera buttons on each client's picture.
+            controls: {
+              force: (id, what) => send({ t: 'force', id, what }),
+              ask: (id, what) => send({ t: 'ask', id, what }),
+            },
+          });
+        }
         for (const peer of message.peers) call.addPeer(peer, true);
         call.announce();
         break;
@@ -535,6 +544,9 @@
       }
       case 'peer-joined':
         call.addPeer(message.peer, false);
+        break;
+      case 'locks':
+        call.setPeerLocks(message.id, message.locks);
         break;
       case 'location-update':
         if (message.location) locations.set(message.id, message.location);
@@ -744,5 +756,22 @@
   call.startMedia().then(() => {
     render();
     connect();
+  });
+
+  // Brighter, larger buttons on clients' pictures, for people who find red
+  // and green hard to tell apart. Remembered on this device.
+  try {
+    $('vividIcons').checked = localStorage.getItem('vividIcons') === 'yes';
+  } catch {
+    /* storage unavailable: standard colours */
+  }
+  document.body.classList.toggle('vivid-icons', $('vividIcons').checked);
+  $('vividIcons').addEventListener('change', () => {
+    document.body.classList.toggle('vivid-icons', $('vividIcons').checked);
+    try {
+      localStorage.setItem('vividIcons', $('vividIcons').checked ? 'yes' : 'no');
+    } catch {
+      /* not remembered for next time */
+    }
   });
 })();

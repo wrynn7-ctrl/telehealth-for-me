@@ -611,3 +611,64 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 .location-actions button { min-height: 36px; padding: 0 0.75rem; border-color: var(--call-line); font-size: 0.875rem; }
 .location-actions a { color: #7fd6c6; font-weight: 600; font-size: 0.875rem; }
 #locationAsk .card button { margin: 0 8px 8px 0; }
+
+/* ------------------------- provider's buttons on a client's picture */
+.tile-controls { position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; z-index: 2; } /* top-left: the session timer sits top-right */
+.has-controls .tile-status { top: 48px; }
+.vivid-icons .has-controls .tile-status { top: 62px; }
+@media (pointer: coarse) {
+  .has-controls .tile-status { top: 56px; }
+}
+.tile-control {
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  min-width: 0;
+  padding: 6px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  display: grid;
+  place-items: center;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.tile-control svg { width: 100%; height: 100%; fill: currentColor; }
+.tile-control .slash { stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; display: none; }
+.tile-control.on { background: #1e8e3e; }
+.tile-control.off { background: #d93025; }
+.tile-control.off .slash { display: inline; }
+.tile-control:hover { border-color: #fff; filter: brightness(1.15); }
+@media (pointer: coarse) {
+  .tile-control { width: 40px; height: 40px; padding: 8px; }
+}
+/* High-visibility option: the most saturated colours, a light "on" against a
+   dark-text-free "off" so they differ in brightness as well as hue, larger
+   buttons, a thick white ring, and a heavy line through anything off. */
+.vivid-icons .tile-control { width: 44px; height: 44px; padding: 8px; border: 3px solid #fff; box-shadow: 0 0 0 2px #000, 0 2px 8px rgba(0, 0, 0, 0.6); }
+.vivid-icons .tile-control.on { background: #00ff66; color: #000; }
+.vivid-icons .tile-control.off { background: #ff0033; color: #fff; }
+.vivid-icons .tile-control .slash { stroke-width: 4; }
+
+/* What the client sees when the provider mutes them or turns the camera off */
+.call-banner {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  max-width: calc(100% - 32px);
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: #b3261e;
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.call-banner[hidden] { display: none; }
+#askBox .card button { margin: 8px 8px 0 0; }
+@media (max-width: 760px), (max-height: 500px) {
+  /* Phone layout: the name sits at the top of the picture, so the buttons go under it. */
+  .tile-controls { top: 40px; }
+  .has-controls .tile-status, .vivid-icons .has-controls .tile-status { top: 92px; }
+}
