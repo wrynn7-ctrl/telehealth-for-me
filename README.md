@@ -8,6 +8,8 @@ A private video-visit app that runs in the browser and is hosted on your own Win
 - Anyone in the session can share their screen.
 - Audio, video, screen sharing, chat messages and files travel encrypted directly between the browsers. They do not pass through the server, and nothing is recorded or stored.
 
+Setting up or moving the server? [DEPLOY.md](DEPLOY.md) lists what it needs from the machine: ports, firewall, storage, backups and how to run it.
+
 ## What "HIPAA compliant" means here
 
 No software is HIPAA compliant on its own. Compliance depends on how you run it, and it is your responsibility as the covered entity. This app supplies the technical safeguards; the checklist below covers the parts only you can do.
