@@ -672,3 +672,6 @@ code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
   .tile-controls { top: 40px; }
   .has-controls .tile-status, .vivid-icons .has-controls .tile-status { top: 92px; }
 }
+
+/* When the provider page will sign itself out */
+.idle-notice { margin: 10px 0 0; padding: 8px 10px; border: 1px solid var(--call-line); border-radius: 8px; font-size: 0.875rem; }

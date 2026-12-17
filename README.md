@@ -288,7 +288,7 @@ Stored in `data/config.json` (created by setup). Restart the server after editin
 | `echoCancellation` | `true` | Microphone echo cancellation for everyone; normally changed from the Settings button |
 | `startupUrl` | `null` | Page `Telehealth.bat` opens at start; `null` opens `http://localhost:3000/provider` |
 | `publicUrl` | `null` | Client link shown on the provider page; `null` uses the domain in the `Caddyfile` |
-| `pageIdleMinutes` | `60` | Idle time before an open provider page signs itself out |
+| `pageIdleMinutes` | `60` | Idle time before an open provider page signs itself out. The sidebar shows the time this will happen |
 | `idleMinutes` | `15` | How long a sign-in lasts after the provider page is closed |
 | `maxSessionHours` | `12` | Longest a sign-in can last |
 

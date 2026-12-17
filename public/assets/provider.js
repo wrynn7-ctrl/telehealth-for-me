@@ -772,6 +772,22 @@
     render(); // refreshes the "Waiting 3 min" text
   }, 30 * 1000);
 
+  // Tells the provider when this page will sign itself out: the time of
+  // their last mouse, keyboard or touch activity plus the idle allowance.
+  function showIdleNotice() {
+    if (stopped) return;
+    let text;
+    if (call.peers.size || waiting.length) {
+      text = 'You stay signed in while someone is in session or waiting.';
+    } else {
+      const at = new Date(lastActivity + idleSignOutMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      text = `With no activity, you will be signed out at ${at}.`;
+    }
+    if ($('idleNotice').textContent !== text) $('idleNotice').textContent = text;
+  }
+  setInterval(showIdleNotice, 2000);
+  showIdleNotice();
+
   // ---------------------------------------------------------------- start
   call.startMedia().then(() => {
     render();
